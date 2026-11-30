@@ -53,111 +53,167 @@ class Look {
 
 enum HairStyle { short, buzz, long, bald, curly }
 
-/// İnsanı kemiklerinden çizer: her kemik kendi renginde, forma ayrıntılarıyla.
+/// İnsanı çizer. Gövde, kollar ve bacaklar "kesitli tüp" olarak kurulur:
+/// iskelet çizgisi boyunca anatomik genişlik ve derinlikte elips kesitler
+/// (bel ince, göğüs geniş; omuz kası, pazu, dirsek, ön kol; uyluk, diz, baldır,
+/// bilek). Baş, saç ve yüz ayrıntıları ayrı parçalardır. Bütün karakter tek
+/// silüet olarak mürekkeple çevrelenir.
 void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
-  final kit = look.kit, trim = kit.trim;
-  var mainTorso = true;
+  final kit = look.kit, trim = kit.trim, skin = look.skin;
+  final sleeve = look.keeper ? kit.shirt : skin;
   r.beginGroup();
+
+  // İskelet ve vücut çerçevesi.
+  final torso = bones[0], hipBar = bones[16], shBar = bones[15];
+  final k = (torso.b - torso.a).length / 0.31;
+  final up = (torso.b - torso.a).normalized;
+  final sideLow = (hipBar.b - hipBar.a).normalized;
+  final sideUp = (shBar.b - shBar.a).normalized;
+  final face = up.cross(sideLow).normalized; // yüzün baktığı yön
+  final pelvis = hipBar.a.lerp(hipBar.b, 0.5);
+
+  // ---- Gövde (kalçadan yakaya) ----
+  LoftSection ts(double h, double w, double d, Color c, {double fwd = 0, Color? side}) {
+    final t = ((h + 0.1) / 0.62).clamp(0.0, 1.0);
+    final s = (sideLow * (1 - t) + sideUp * t).normalized;
+    final f = up.cross(s).normalized;
+    return LoftSection(pelvis + up * (h * k) + f * (fwd * k), s, f, w * k, d * k, c, side);
+  }
+
+  final shirtSide = shade(kit.shirt, -0.14);
+  r.loft([
+    ts(-0.10, 0.150, 0.108, kit.shorts),
+    ts(0.00, 0.172, 0.122, kit.shorts),
+    ts(0.085, 0.163, 0.116, kit.shorts),
+    ts(0.09, 0.162, 0.116, kit.shirt, side: shirtSide),
+    ts(0.17, 0.147, 0.110, kit.shirt, side: shirtSide),
+    ts(0.28, 0.163, 0.124, kit.shirt, fwd: 0.008, side: shirtSide),
+    ts(0.37, 0.188, 0.126, kit.shirt, fwd: 0.012, side: shirtSide),
+    ts(0.44, 0.198, 0.112, kit.shirt, fwd: 0.006, side: shirtSide),
+    ts(0.49, 0.150, 0.088, kit.shirt),
+    ts(0.515, 0.08, 0.068, trim),
+  ], exponent: 2.4, gloss: 0.14);
+  // Boyun.
+  final neckA = pelvis + up * (0.49 * k), neckB = bones[1].b;
+  final nf = up.cross(sideUp).normalized;
+  r.loft([
+    LoftSection(neckA, sideUp, nf, 0.056 * k, 0.058 * k, skin),
+    LoftSection(neckB, sideUp, nf, 0.05 * k, 0.054 * k, skin),
+  ], gloss: 0.2);
+
+  // ---- Kollar ----
+  void arm(Bone upper, Bone lower, Bone hand) {
+    final s = upper.a, e = upper.b, h = lower.b;
+    LoftSection at(Vec3 p, Vec3 axis, double w, double d, Color c) {
+      var f = face - axis * face.dot(axis);
+      f = f.length < 1e-6 ? up : f.normalized;
+      final sd = axis.cross(f).normalized;
+      return LoftSection(p, sd, f, w * k, d * k, c);
+    }
+
+    final a1 = (e - s).normalized, a2 = (h - e).normalized;
+    final ae = (a1 + a2).normalized;
+    final sleeveEnd = look.keeper ? kit.shirt : trim;
+    r.loft([
+      at(s - a1 * 0.015, a1, 0.064, 0.060, kit.shirt), // omuz kası
+      at(s.lerp(e, 0.3), a1, 0.056, 0.052, kit.shirt),
+      // Kol ağzı: aynı yerde iki kesit, renk bıçakla kesilmiş gibi değişir.
+      at(s.lerp(e, 0.5), a1, 0.052, 0.049, kit.shirt),
+      at(s.lerp(e, 0.5), a1, 0.052, 0.049, sleeveEnd),
+      at(s.lerp(e, 0.56), a1, 0.051, 0.048, sleeveEnd),
+      at(s.lerp(e, 0.56), a1, 0.046, 0.044, sleeve),
+      at(s.lerp(e, 0.8), a1, 0.043, 0.041, sleeve),
+      at(e, ae, 0.037, 0.037, sleeve), // dirsek
+      at(e.lerp(h, 0.3), a2, 0.042, 0.035, sleeve), // ön kol kası
+      at(e.lerp(h, 0.72), a2, 0.032, 0.027, sleeve),
+      at(e.lerp(h, 0.72), a2, 0.032, 0.027, look.keeper ? const Color(0xFFF4F4F4) : sleeve),
+      at(e.lerp(h, 0.92), a2, 0.027, 0.022, look.keeper ? const Color(0xFFF4F4F4) : skin), // bilek
+    ], gloss: 0.16);
+    // El: kaleci eldiveni büyük ve iki renkli; oyuncu eli küçük.
+    final hp = hand.a;
+    if (look.keeper) {
+      r.capsule(hp - a2 * 0.02, hp + a2 * 0.06, 0.07 * k, (n, p) => n.dot(a2) > 0.3 || n.z < -0.25
+          ? const Color(0xFFF4F4F4)
+          : const Color(0xFFFF7A1A),
+          rb: 0.06 * k, gloss: 0.25);
+    } else {
+      r.capsule(hp - a2 * 0.01, hp + a2 * 0.06, 0.034 * k, null,
+          color: skin, rb: 0.03 * k, flat: 0.75, gloss: 0.22);
+    }
+  }
+
+  arm(bones[3], bones[4], bones[5]);
+  arm(bones[6], bones[7], bones[8]);
+
+  // ---- Bacaklar ----
+  void leg(Bone thigh, Bone shin, Bone foot) {
+    final hp = thigh.a, kn = thigh.b, an = shin.b;
+    LoftSection at(Vec3 p, Vec3 axis, double w, double d, Color c, {double back = 0}) {
+      var f = face - axis * face.dot(axis);
+      f = f.length < 1e-6 ? up : f.normalized;
+      final sd = axis.cross(f).normalized;
+      return LoftSection(p - f * (back * k), sd, f, w * k, d * k, c);
+    }
+
+    final a1 = (kn - hp).normalized, a2 = (an - kn).normalized;
+    final ak = (a1 + a2).normalized;
+    // Uyluk şortun içinden başlar (üstü açık, görünmez); renk sınırları çift kesitle keskin.
+    r.loft([
+      at(hp - a1 * 0.07, a1, 0.092, 0.09, kit.shorts),
+      at(hp.lerp(kn, 0.3), a1, 0.090, 0.086, kit.shorts),
+      at(hp.lerp(kn, 0.46), a1, 0.087, 0.083, kit.shorts),
+      at(hp.lerp(kn, 0.46), a1, 0.087, 0.083, trim), // şort kenarı
+      at(hp.lerp(kn, 0.5), a1, 0.086, 0.082, trim),
+      at(hp.lerp(kn, 0.5), a1, 0.079, 0.077, skin),
+      at(hp.lerp(kn, 0.8), a1, 0.066, 0.064, skin),
+      at(kn, ak, 0.055, 0.058, skin), // diz
+      at(kn.lerp(an, 0.08), a2, 0.055, 0.057, skin, back: 0.003),
+      at(kn.lerp(an, 0.08), a2, 0.057, 0.059, trim, back: 0.003), // çorap bandı
+      at(kn.lerp(an, 0.14), a2, 0.058, 0.061, trim, back: 0.006),
+      at(kn.lerp(an, 0.14), a2, 0.058, 0.061, kit.socks, back: 0.006),
+      at(kn.lerp(an, 0.35), a2, 0.060, 0.066, kit.socks, back: 0.014), // baldır
+      at(kn.lerp(an, 0.7), a2, 0.042, 0.042, kit.socks, back: 0.004),
+      at(an.lerp(kn, 0.06), a2, 0.037, 0.038, kit.socks),
+      at(an.lerp(kn, 0.06), a2, 0.037, 0.038, look.boots),
+      at(an, a2, 0.035, 0.036, look.boots), // bilek
+    ], gloss: 0.15, capStart: false);
+    // Krampon: topuk → taban → burun; yanlardan basık, tabanı açık renk.
+    final toe = foot.b, heel = an - (toe - an).normalized * 0.05 * k;
+    final fdir = (toe - heel).normalized;
+    final fside = fdir.cross(up).normalized;
+    final sole = shade(look.boots, 0.55);
+    r.loft([
+      LoftSection(heel + up * (0.01 * k), fside, up, 0.042 * k, 0.045 * k, look.boots),
+      LoftSection(heel.lerp(toe, 0.45) - up * (0.005 * k), fside, up, 0.046 * k, 0.04 * k, look.boots, sole),
+      LoftSection(toe - up * (0.015 * k), fside, up, 0.036 * k, 0.028 * k, look.boots),
+    ], gloss: 0.7, exponent: 2.2);
+  }
+
+  leg(bones[9], bones[10], bones[11]);
+  leg(bones[12], bones[13], bones[14]);
+
+  // ---- Baş ve yüz ----
   for (final b in bones) {
-    // Yüz ve saç ayrıntıları.
     switch (b.part) {
+      case Part.head:
+        final ab = b.b - b.a;
+        final upH = ab.lengthSquared < 1e-9 ? const Vec3(0, 1, 0) : ab.normalized;
+        r.capsule(b.a, b.b, b.r, (n, p) => _headColor(n, upH, look), flat: b.flat, gloss: 0.28);
       case Part.hair:
         if (look.hairStyle == HairStyle.bald || look.hairStyle == HairStyle.buzz) continue;
         r.capsule(b.a, b.b, b.r * (look.hairStyle == HairStyle.curly ? 1.1 : 1), null,
             color: look.hair, gloss: 0.35);
-        continue;
       case Part.eye:
         r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false);
-        continue;
       case Part.pupil:
         r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false);
-        continue;
       case Part.brow:
         r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false);
-        continue;
+      case Part.neck when b.cosmetic:
+        // Burun ve kulaklar.
+        r.capsule(b.a, b.b, b.r, null, color: skin, rb: b.rb, gloss: 0.24, ink: false);
       default:
     }
-    final ab = b.b - b.a;
-    final l2 = ab.lengthSquared;
-    double along(Vec3 p) => l2 < 1e-9 ? 0 : ((p - b.a).dot(ab) / l2).clamp(0.0, 1.0);
-    var gloss = 0.16;
-    Albedo? albedo;
-    Color? color;
-    var cuts = const <double>[];
-    switch (b.part) {
-      case Part.head:
-        final up = l2 < 1e-9 ? const Vec3(0, 1, 0) : ab.normalized;
-        albedo = (n, p) => _headColor(n, up, look);
-        gloss = 0.28;
-      case Part.hand:
-        // Kaleci eldiveni: avuç (topa bakan yüz) beyaz, sırtı turuncu.
-        if (look.keeper) {
-          albedo = (n, p) => n.z < -0.25 ? const Color(0xFFF4F4F4) : const Color(0xFFFF7A1A);
-        } else {
-          color = look.skin;
-        }
-        gloss = 0.25;
-      case Part.foot:
-        albedo = (n, p) => n.y < -0.35 ? const Color(0xFFDDDDDD) : look.boots;
-        gloss = 0.75;
-      case Part.torso:
-        if (mainTorso) {
-          mainTorso = false;
-          final side = shade(kit.shirt, -0.12);
-          albedo = (n, p) {
-            // V yaka (önde, üstte) ve yanlarda koyu panel.
-            if (along(p) > 0.95 && n.z < -0.35 && n.x.abs() < 0.22 && n.y > 0.1) return trim;
-            if (n.x.abs() > 0.86) return side;
-            return kit.shirt;
-          };
-        } else {
-          color = kit.shirt;
-        }
-      case Part.upperArm:
-        if (look.keeper) {
-          color = kit.shirt;
-        } else {
-          albedo = (n, p) => along(p) > 0.82 ? trim : kit.shirt;
-          cuts = const [0.82];
-        }
-      case Part.forearm:
-        if (look.keeper) {
-          albedo = (n, p) => along(p) > 0.86 ? const Color(0xFFF4F4F4) : kit.shirt;
-          cuts = const [0.86];
-        } else {
-          color = look.skin;
-          gloss = 0.24;
-        }
-      case Part.thigh:
-        // Leğen kemiği (şort) ile uyluklar: şort uyluğun üst yarısında biter.
-        final isLeg = ab.y.abs() > 0.1 || ab.length > 0.25;
-        if (isLeg) {
-          albedo = (n, p) {
-            final t = along(p);
-            if (t < 0.5) return kit.shorts;
-            if (t < 0.55) return trim;
-            return look.skin;
-          };
-          cuts = const [0.5, 0.55];
-        } else {
-          color = kit.shorts;
-        }
-      case Part.shin:
-        albedo = (n, p) {
-          final t = along(p);
-          if (t < 0.1) return trim; // çorap bandı
-          if (t > 0.9) return look.boots; // bilek: krampon yakası
-          return kit.socks;
-        };
-        cuts = const [0.1, 0.9];
-      case Part.neck:
-        color = look.skin;
-        gloss = 0.24;
-      default:
-        color = kit.shirt;
-    }
-    r.capsule(b.a, b.b, b.r, albedo,
-        color: color, rb: b.rb, flat: b.flat, gloss: gloss, cuts: cuts, ink: !b.cosmetic);
   }
   r.endGroup();
 }

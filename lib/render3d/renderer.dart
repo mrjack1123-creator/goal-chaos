@@ -78,6 +78,7 @@ class Renderer3D {
   var _sx = Float64List(0), _sy = Float64List(0), _dz = Float64List(0);
   var _sh = Float64List(0), _tv = Float64List(0);
   var _col = Int32List(0);
+  var _vc = Int32List(0);
 
   // Şu anki şeklin ekseni (renk örneklemesindeki kaydırma için).
   double _axx = 0, _axy = 0, _axz = 0;
@@ -111,13 +112,13 @@ class Renderer3D {
   }
 
   /// Mürekkep hattı: iki ucun ekran konumu ve yarıçapı (piksel).
-  _Ink? _inkFor(Vec3 a, Vec3 b, double r, double r2) {
+  _Ink? _inkFor(Vec3 a, Vec3 b, double r, double r2, {bool round = true}) {
     final ca = cam.toCamera(a), cb = cam.toCamera(b);
     if (ca.z < 0.3 || cb.z < 0.3) return null;
     final pa = cam.projectCamera(ca), pb = cam.projectCamera(cb);
     final ra = r * _f / ca.z, rb = r2 * _f / cb.z;
     final w = (0.024 * _f / ((ca.z + cb.z) / 2)).clamp(1.0, 2.8);
-    return _Ink(pa, pb, ra + w, rb + w);
+    return _Ink(pa, pb, ra + w, rb + w, round: round);
   }
 
   void _ensure(int n) {
@@ -135,6 +136,7 @@ class Renderer3D {
     _sh = Float64List(_cap);
     _tv = Float64List(_cap);
     _col = Int32List(_cap);
+    _vc = Int32List(_cap);
   }
 
   double _ppm(double x, double y, double z) {
@@ -267,7 +269,7 @@ class Renderer3D {
       ring(b.x, b.y, b.z, slope + (math.pi / 2 - slope) * i / lat, r2, true, 0);
     }
     _emit(k ~/ seg, seg, albedo, color, gloss, mx, my, mz, math.max(r, r2),
-        ink ? _inkFor(a, b, r, r2) : null,
+        ink ? [?_inkFor(a, b, r, r2)] : null,
         texture: texture,
         zBias: zBias,
         texU: 2 * math.pi * (r + r2) / 2 * texPerMeter,
@@ -302,13 +304,139 @@ class Renderer3D {
         k++;
       }
     }
-    _emit(lat + 1, seg, albedo, color, gloss, c.x, c.y, c.z, r, _inkFor(c, c, r, r));
+    _emit(lat + 1, seg, albedo, color, gloss, c.x, c.y, c.z, r, [?_inkFor(c, c, r, r)]);
+  }
+
+  // ---------- Kesitli tüp (gövde, kol, bacak) ----------
+
+  /// Bir iskelet çizgisi boyunca dizilmiş elips kesitlerden pürüzsüz bir yüzey
+  /// ("genelleştirilmiş silindir"). Gövde, kol ve bacak gibi kalınlığı boyunca
+  /// değişen, insansı biçimler için. Kesitler sırayla verilir; uçlar kapatılır.
+  /// [exponent] > 2 kesiti köşeleştirir (göğüs kafesi gibi), 2 = elips.
+  void loft(List<LoftSection> s,
+      {double gloss = 0.18, bool ink = true, double exponent = 2, bool capStart = true, bool capEnd = true}) {
+    if (s.length < 2) return;
+    var maxW = 0.0;
+    var mx = 0.0, my = 0.0, mz = 0.0;
+    for (final q in s) {
+      maxW = math.max(maxW, math.max(q.w, q.d));
+      mx += q.c.x;
+      my += q.c.y;
+      mz += q.c.z;
+    }
+    mx /= s.length;
+    my /= s.length;
+    mz /= s.length;
+    final px = maxW * _ppm(mx, my, mz);
+    if (px < 0.5) return;
+    final seg = px < 3 ? 8 : (px < 8 ? 12 : (px < 18 ? 16 : 22));
+    final (cs, sn) = _circle(seg);
+    final e = 2 / exponent;
+
+    // Halkalar: [başlangıç kutbu] + kesitler + [bitiş kutbu].
+    final rows = s.length + (capStart ? 1 : 0) + (capEnd ? 1 : 0);
+    _ensure(rows * seg);
+    var k = 0;
+    void pole(LoftSection q, LoftSection toward, double sign) {
+      // Kesitin biraz dışında tek nokta: ucu yuvarlak kapatır.
+      final axis = (q.c - toward.c).normalized;
+      final p = q.c + axis * (math.min(q.w, q.d) * 0.55);
+      for (var j = 0; j < seg; j++) {
+        _wx[k] = p.x;
+        _wy[k] = p.y;
+        _wz[k] = p.z;
+        _vc[k] = q.color.toARGB32();
+        k++;
+      }
+    }
+
+    if (capStart) pole(s.first, s[1], -1);
+    for (final q in s) {
+      final side = q.sideColor?.toARGB32() ?? q.color.toARGB32();
+      final main = q.color.toARGB32();
+      for (var j = 0; j < seg; j++) {
+        final c = cs[j], sv = sn[j];
+        // Süper elips: |x|^n + |y|^n = 1
+        final xs = c.sign * math.pow(c.abs(), e).toDouble();
+        final ys = sv.sign * math.pow(sv.abs(), e).toDouble();
+        final p = q.c + q.side * (q.w * xs) + q.front * (q.d * ys);
+        _wx[k] = p.x;
+        _wy[k] = p.y;
+        _wz[k] = p.z;
+        _vc[k] = c.abs() > 0.88 ? side : main;
+        k++;
+      }
+    }
+    if (capEnd) pole(s.last, s[s.length - 2], 1);
+
+    // Normaller: komşu noktalardan (çevre yönü × boy yönü), dışarı bakacak biçimde.
+    for (var i = 0; i < rows; i++) {
+      final ip = math.max(0, i - 1), inn = math.min(rows - 1, i + 1);
+      // Bu satırın merkezi (dışarı yönünü belirlemek için).
+      var cx = 0.0, cy = 0.0, cz = 0.0;
+      for (var j = 0; j < seg; j++) {
+        cx += _wx[i * seg + j];
+        cy += _wy[i * seg + j];
+        cz += _wz[i * seg + j];
+      }
+      cx /= seg;
+      cy /= seg;
+      cz /= seg;
+      for (var j = 0; j < seg; j++) {
+        final a = i * seg + (j + 1) % seg, b = i * seg + (j - 1 + seg) % seg;
+        final u = inn * seg + j, d = ip * seg + j;
+        final tx = _wx[a] - _wx[b], ty = _wy[a] - _wy[b], tz = _wz[a] - _wz[b];
+        final lx = _wx[u] - _wx[d], ly = _wy[u] - _wy[d], lz = _wz[u] - _wz[d];
+        var nx = ty * lz - tz * ly, ny = tz * lx - tx * lz, nz = tx * ly - ty * lx;
+        var nl = math.sqrt(nx * nx + ny * ny + nz * nz);
+        final i0 = i * seg + j;
+        if (nl < 1e-9) {
+          // Kutup noktası: tüpün ekseni yönünde.
+          nx = _wx[i0] - _wx[(i == 0 ? 1 : rows - 2) * seg + j];
+          ny = _wy[i0] - _wy[(i == 0 ? 1 : rows - 2) * seg + j];
+          nz = _wz[i0] - _wz[(i == 0 ? 1 : rows - 2) * seg + j];
+          nl = math.sqrt(nx * nx + ny * ny + nz * nz);
+          if (nl < 1e-9) nl = 1;
+        }
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+        // Dışarı baksın.
+        if (nx * (_wx[i0] - cx) + ny * (_wy[i0] - cy) + nz * (_wz[i0] - cz) < 0) {
+          nx = -nx;
+          ny = -ny;
+          nz = -nz;
+        }
+        _nx[i0] = nx;
+        _ny[i0] = ny;
+        _nz[i0] = nz;
+        _sh[i0] = 0;
+        _tv[i0] = 0;
+      }
+    }
+    // Mürekkep: ardışık kesitler arasında kapsül silüetleri.
+    List<_Ink>? inks;
+    if (ink) {
+      inks = [];
+      for (var i = 0; i < s.length - 1; i++) {
+        // Yalnızca kenarları izleyen dörtgen (yuvarlak uç yok: gövdeden taşmasın).
+        final a = _inkFor(s[i].c, s[i + 1].c, s[i].w, s[i + 1].w, round: false);
+        if (a != null) inks.add(a);
+      }
+      // Uçlarda küçük yuvarlaklar (kapalı uçlar için).
+      for (final q in [if (capStart) s.first, if (capEnd) s.last]) {
+        final m = math.min(q.w, q.d) * 0.8;
+        final c = _inkFor(q.c, q.c, m, m);
+        if (c != null) inks.add(c);
+      }
+    }
+    _emit(rows, seg, null, null, gloss, mx, my, mz, maxW, inks, vertexColored: true);
   }
 
   /// Köşeleri aydınlat, izdüşür; görünen dörtgenleri bir parça olarak sakla.
   void _emit(int rows, int seg, Albedo? albedo, Color? color, double gloss, double mx, double my,
-      double mz, double r, _Ink? ink,
-      {Image? texture, double texU = 1, double texV = 1, double zBias = 0}) {
+      double mz, double r, List<_Ink>? ink,
+      {Image? texture, double texU = 1, double texV = 1, double zBias = 0, bool vertexColored = false}) {
     final n = rows * seg;
     final shin = 8 + 30 * gloss, specK = gloss * light.specular;
     // Dokulu yüzeyde renk dokudan gelir; köşe rengi yalnızca ışık (ve ton).
@@ -327,7 +455,12 @@ class Renderer3D {
       }
       final nx = _nx[i], ny = _ny[i], nz = _nz[i];
       double ar, ag, ab;
-      if (albedo == null) {
+      if (vertexColored) {
+        final v = _vc[i];
+        ar = ((v >> 16) & 255) / 255;
+        ag = ((v >> 8) & 255) / 255;
+        ab = (v & 255) / 255;
+      } else if (albedo == null) {
         ar = cr;
         ag = cg;
         ab = cb;
@@ -448,8 +581,8 @@ class Renderer3D {
       final ink = Path();
       var any = false;
       for (final b in g) {
-        if (b.ink != null) {
-          b.ink!.addTo(ink);
+        for (final i in b.ink ?? const <_Ink>[]) {
+          i.addTo(ink);
           any = true;
         }
       }
@@ -530,7 +663,7 @@ class _Batch {
   final Image? texture;
   final int count;
   final double z;
-  final _Ink? ink;
+  final List<_Ink>? ink;
   final int group;
   _Batch(this.pos, this.col, this.uv, this.texture, this.count, this.z, this.ink, this.group);
 }
@@ -539,14 +672,21 @@ class _Batch {
 class _Ink {
   final Offset a, b;
   final double ra, rb;
-  _Ink(this.a, this.b, this.ra, this.rb);
+
+  /// false: yalnızca kenar dörtgeni (kesitli tüp parçaları için).
+  final bool round;
+  _Ink(this.a, this.b, this.ra, this.rb, {this.round = true});
 
   /// Silüeti yola ekler. Hepsi aynı yönde dolanır; birleşim boşluk bırakmaz.
   void addTo(Path p) {
     final d = b - a;
     final l = d.distance;
     final pts = <Offset>[];
-    if (l < 0.5) {
+    if (!round) {
+      if (l < 0.5) return;
+      final n = Offset(-d.dy / l, d.dx / l);
+      pts.addAll([a + n * ra, b + n * rb, b - n * rb, a - n * ra]);
+    } else if (l < 0.5) {
       final r = math.max(ra, rb);
       for (var i = 0; i < 20; i++) {
         final t = i / 20 * 2 * math.pi;
@@ -575,3 +715,13 @@ class _Ink {
 
 /// Düz renkli yüzey (desen fonksiyonu olarak; mümkünse `color:` kullanın).
 Albedo solid(Color c) => (_, _) => c;
+
+/// Kesitli tüpün bir kesiti: merkez, yan ve ön eksenleri (birim), yarı genişlik
+/// ve yarı derinlik, renk (yanlarda istenirse ayrı renk: forma yan paneli gibi).
+class LoftSection {
+  final Vec3 c, side, front;
+  final double w, d;
+  final Color color;
+  final Color? sideColor;
+  const LoftSection(this.c, this.side, this.front, this.w, this.d, this.color, [this.sideColor]);
+}
