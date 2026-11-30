@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'game/inkick_game.dart';
+import 'ui/menu.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +27,14 @@ class _InkickAppState extends State<InkickApp> {
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: GameWidget(game: _game),
+      child: GameWidget(
+        game: _game,
+        overlayBuilderMap: {
+          'menu': (context, InkickGame g) => MainMenu(game: g),
+          'pause': (context, InkickGame g) => PauseButton(game: g),
+        },
+        initialActiveOverlays: const ['pause', 'menu'],
+      ),
     );
   }
 }

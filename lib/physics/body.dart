@@ -23,6 +23,7 @@ enum Part {
   eye,
   pupil,
   brow,
+  mouth,
   tongue,
   mane,
   hoof,
@@ -156,6 +157,12 @@ class HumanPose {
   /// Dizlerin ek bükülmesi (radyan; incik arkaya katlanır).
   final double kneeL, kneeR;
 
+  /// Yüz ifadesi: ağız (−1 somurtkan, 0 kapalı, 1 açık / bağırıyor) ve göz açıklığı (0..1.4).
+  final double mouth, eyes;
+
+  /// Kollar için ince ayar: elleri biraz yukarı/aşağı ve dirsekleri dışarı açar.
+  final double handLift, elbowOut;
+
   const HumanPose({
     required this.pelvis,
     this.roll = 0,
@@ -170,6 +177,10 @@ class HumanPose {
     this.legR = 0,
     this.kneeL = 0,
     this.kneeR = 0,
+    this.mouth = 0,
+    this.eyes = 1,
+    this.handLift = 0,
+    this.elbowOut = 0,
   });
 }
 
@@ -185,6 +196,15 @@ enum ArmStyle {
 
   /// Eller başta.
   head,
+
+  /// Eller belde (hayal kırıklığı).
+  hips,
+
+  /// Tek kol havada, yumruk (sevinç).
+  fist,
+
+  /// Eller dizlerde, öne eğik (yorgun / üzgün).
+  knees,
 }
 
 /// Bir insanın kemiklerini kurar. [height] boy (m), [keeper] eldivenli kaleci.
@@ -237,8 +257,14 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
       final out = (local(side, 0, 0)) * (0.05 * k);
       return ((sh + hand) * 0.5 + out, hand);
     }
+    final hl = p.handLift, eo = p.elbowOut;
     return switch (p.arms) {
-      ArmStyle.guard => (w(side * 0.24, 0.17, -0.05), w(side * 0.05, -0.03, -0.14)),
+      ArmStyle.guard => (w(side * (0.24 + eo), 0.17, -0.05), w(side * 0.05, -0.03 + hl, -0.14)),
+      ArmStyle.hips => (w(side * 0.36, 0.22, 0.02), w(side * 0.17, 0.02, -0.02)),
+      ArmStyle.fist => side > 0
+          ? (w(side * 0.32, 0.78, -0.04), w(side * 0.3, 1.06, -0.06))
+          : (w(side * 0.3, 0.2, -0.1), w(side * 0.22, 0.38, -0.25)),
+      ArmStyle.knees => (w(side * 0.25, 0.15, -0.2), w(side * 0.15, -0.38, -0.3)),
       ArmStyle.ready => (w(side * 0.36, 0.22, -0.1), w(side * 0.42, 0.25, -0.32)),
       ArmStyle.up => (w(side * 0.3, 0.77, -0.02), w(side * 0.38, 1.05, -0.04)),
       ArmStyle.head => (w(side * 0.36, 0.72, -0.08), w(side * 0.1, 0.86, -0.06)),
@@ -278,13 +304,15 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
     // Saç hacmi (başın üstünden ve arkasından taşar), gözler, göz bebekleri, kaşlar.
     Bone(w(ht, 0.748, 0.022), w(ht, 0.748, 0.022), 0.104 * k, Part.hair, cosmetic: true),
     for (final e in const [-1.0, 1.0]) ...[
-      Bone(w(ht + e * 0.042, 0.716, -0.094), w(ht + e * 0.042, 0.716, -0.094), 0.024 * k, Part.eye,
+      Bone(w(ht + e * 0.042, 0.716, -0.094), w(ht + e * 0.042, 0.716, -0.094), 0.024 * k * p.eyes, Part.eye,
           cosmetic: true),
       Bone(w(ht + e * 0.04, 0.713, -0.112), w(ht + e * 0.04, 0.713, -0.112), 0.012 * k, Part.pupil,
           cosmetic: true),
       Bone(w(ht + e * 0.07, 0.748, -0.098), w(ht + e * 0.02, 0.752, -0.106), 0.008 * k, Part.brow,
           cosmetic: true),
     ],
+    // Ağız: ifadeye göre kapalı çizgi, açık "O" ya da aşağı kıvrık.
+    ...mouthBones(w, ht, k, p.mouth),
   ];
   return liftAboveGround(bones);
 }
@@ -364,4 +392,21 @@ List<Bone> buildGiraffe(Vec3 feet,
           Part.tongue, rb: 0.035, cosmetic: true),
   ];
   return bones;
+}
+
+/// Ağız kemikleri (yalnızca görünüş). [m]: −1 somurtkan, 0 kapalı, 1 açık.
+List<Bone> mouthBones(Vec3 Function(double, double, [double]) w, double ht, double k, double m) {
+  if (m > 0.3) {
+    // Açık ağız: bağırış / şaşkınlık (yuvarlak, koyu).
+    final r = (0.014 + 0.01 * m) * k;
+    return [Bone(w(ht, 0.655, -0.1), w(ht, 0.65, -0.1), r, Part.mouth, cosmetic: true)];
+  }
+  if (m < -0.3) {
+    // Somurtkan: köşeleri aşağı inen iki kısa çizgi.
+    return [
+      Bone(w(ht - 0.028, 0.648, -0.098), w(ht, 0.658, -0.104), 0.0055 * k, Part.mouth, cosmetic: true),
+      Bone(w(ht, 0.658, -0.104), w(ht + 0.028, 0.648, -0.098), 0.0055 * k, Part.mouth, cosmetic: true),
+    ];
+  }
+  return [Bone(w(ht - 0.022, 0.656, -0.102), w(ht + 0.022, 0.656, -0.102), 0.005 * k, Part.mouth, cosmetic: true)];
 }

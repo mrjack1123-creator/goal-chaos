@@ -255,13 +255,22 @@ class FlightSim {
     for (var i = 0; i < setup.wallCount; i++) {
       final x = setup.wallPlayerX(i);
       final phase = i * 1.7;
-      // Zıplama: vuruştan kısa süre sonra, her oyuncu biraz farklı anda.
+      // Her oyuncunun kendi karakteri: zıplama anı ve gücü, el duruşu, tepki biçimi ve gecikmesi.
+      const delays = [0.0, 0.045, 0.015, 0.06, 0.03];
+      const lifts = [0.0, 0.04, -0.02, 0.06, 0.02];
+      const elbows = [0.0, 0.04, 0.02, -0.02, 0.05];
+      const sadStyles = [ArmStyle.head, ArmStyle.hips, ArmStyle.knees, ArmStyle.head, ArmStyle.hips];
+      const happyStyles = [ArmStyle.up, ArmStyle.fist, ArmStyle.up, ArmStyle.fist, ArmStyle.up];
+      final jumpV = 2.1 + 0.25 * ((i * 37) % 3);
+      // Tepki sırayla gelir: önce biri, sonra öbürleri (robot gibi aynı anda değil).
+      final reacted = _outcomeAt == null || time - _outcomeAt! > 0.08 + 0.13 * ((i * 3) % 5);
+      final p = (pose == WallPose.despair || pose == WallPose.cheer) && !reacted ? WallPose.idle : pose;
       var lift = 0.0;
       if (kicked && setup.wallJumps && i != setup.giraffeIndex) {
-        final tj = t - (0.14 + 0.025 * i);
-        if (tj > 0) lift = math.max(0, 2.3 * tj - 0.5 * BallPhysics.g * tj * tj);
+        final tj = t - (0.12 + delays[i % 5]);
+        if (tj > 0) lift = math.max(0, jumpV * tj - 0.5 * BallPhysics.g * tj * tj);
       }
-      if (pose == WallPose.cheer) lift = 0.16 * math.sin(time * 8 + phase).abs();
+      if (p == WallPose.cheer) lift = (0.12 + 0.05 * (i % 2)) * math.sin(time * (7.5 + i * 0.6) + phase).abs();
       final List<Bone> bones;
       if (i == setup.giraffeIndex) {
         bones = buildGiraffe(
@@ -277,24 +286,48 @@ class FlightSim {
           dir: setup.giraffeFacing,
         );
       } else {
-        final breath = pose == WallPose.idle ? 0.01 * math.sin(time * 2.2 + phase) : 0.0;
+        final breath = p == WallPose.idle ? 0.01 * math.sin(time * (2.0 + 0.2 * i) + phase) : 0.0;
+        final sad = sadStyles[i % 5];
         bones = buildHuman(HumanPose(
-          pelvis: Vec3(x + (pose == WallPose.idle ? 0.025 * math.sin(time * 0.9 + phase) : 0),
-              0.96 + breath + lift, FreeKickSetup.wallDistance),
-          crouch: pose == WallPose.flinch ? 0.25 : 0.05,
-          arms: switch (pose) {
-            WallPose.idle || WallPose.flinch => ArmStyle.guard,
-            WallPose.despair => ArmStyle.head,
-            WallPose.cheer => ArmStyle.up,
+          pelvis: Vec3(x + (p == WallPose.idle ? (0.015 + 0.01 * (i % 3)) * math.sin(time * (0.7 + 0.15 * i) + phase) : 0),
+              0.96 + breath + lift - (p == WallPose.despair && sad == ArmStyle.knees ? 0.12 : 0),
+              FreeKickSetup.wallDistance),
+          crouch: switch (p) {
+            WallPose.flinch => 0.22 + 0.08 * (i % 2),
+            WallPose.despair when sad == ArmStyle.knees => 0.45,
+            _ => 0.05,
           },
-          headTurn: pose == WallPose.flinch ? (i.isEven ? 0.05 : -0.05) : 0,
+          lean: p == WallPose.despair && sad == ArmStyle.knees ? 0.45 : 0,
+          arms: switch (p) {
+            WallPose.idle || WallPose.flinch => ArmStyle.guard,
+            WallPose.despair => sad,
+            WallPose.cheer => happyStyles[i % 5],
+          },
+          handLift: lifts[i % 5],
+          elbowOut: elbows[i % 5],
+          // Baş: beklerken etrafa bakınır, top gelince yana kaçırır.
+          headTurn: switch (p) {
+            WallPose.flinch => (i.isEven ? 0.05 : -0.05),
+            WallPose.idle => 0.015 * math.sin(time * 0.5 + i * 2.1),
+            _ => 0,
+          },
+          mouth: switch (p) {
+            WallPose.cheer => 1,
+            WallPose.despair => -1,
+            WallPose.flinch => 0.4,
+            WallPose.idle => 0,
+          },
+          eyes: p == WallPose.flinch ? 0.55 : (p == WallPose.cheer ? 1.15 : 1),
         ), height: FreeKickSetup.wallPlayerHeight(i));
       }
       wall[i].setPose(bones, h);
     }
   }
 
+  double? _outcomeAt;
+
   WallPose _currentWallPose() {
+    if (outcome != null) _outcomeAt ??= time;
     if (!kicked) return WallPose.idle;
     return switch (outcome) {
       Outcome.goal => WallPose.despair,
@@ -444,6 +477,7 @@ class FlightSim {
     // Top çizgiyi TAMAMEN geçtiyse gol.
     if (p.z >= setup.distance + r && p.x.abs() < hw && p.y < gh) {
       outcome = Outcome.goal;
+      keeper.sad = true;
       offThePost = _touchedPost;
       topCorner = _isTopCorner(_crossing());
       _deadAt = time;

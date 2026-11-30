@@ -82,17 +82,23 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
 
   final shirtSide = shade(kit.shirt, -0.14);
   r.loft([
-    ts(-0.10, 0.150, 0.108, kit.shorts),
-    ts(0.00, 0.172, 0.122, kit.shorts),
+    ts(-0.12, 0.140, 0.100, kit.shorts),
+    ts(-0.05, 0.168, 0.118, kit.shorts),
+    ts(0.00, 0.174, 0.122, kit.shorts),
     ts(0.085, 0.163, 0.116, kit.shorts),
     ts(0.09, 0.162, 0.116, kit.shirt, side: shirtSide),
     ts(0.17, 0.147, 0.110, kit.shirt, side: shirtSide),
     ts(0.28, 0.163, 0.124, kit.shirt, fwd: 0.008, side: shirtSide),
     ts(0.37, 0.188, 0.126, kit.shirt, fwd: 0.012, side: shirtSide),
-    ts(0.44, 0.198, 0.112, kit.shirt, fwd: 0.006, side: shirtSide),
-    ts(0.49, 0.150, 0.088, kit.shirt),
+    ts(0.42, 0.212, 0.116, kit.shirt, fwd: 0.006, side: shirtSide),
+    ts(0.46, 0.205, 0.104, kit.shirt),
+    // Omuz hattı yuvarlak iner (trapez kası).
+    ts(0.49, 0.17, 0.088, kit.shirt),
+    ts(0.51, 0.11, 0.075, kit.shirt),
     ts(0.515, 0.08, 0.068, trim),
-  ], exponent: 2.4, gloss: 0.14);
+  // Gövde, kollar ve bacaklardan önce çizilir: derinlikleri çok yakınken sıranın
+  // kareden kareye değişip titremesini önler (uzuvlar gövdenin önünde kalır).
+  ], exponent: 2.4, gloss: 0.14, zBias: -0.12);
   // Boyun.
   final neckA = pelvis + up * (0.49 * k), neckB = bones[1].b;
   final nf = up.cross(sideUp).normalized;
@@ -102,8 +108,10 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
   ], gloss: 0.2);
 
   // ---- Kollar ----
+  final shMid = shBar.a.lerp(shBar.b, 0.5);
   void arm(Bone upper, Bone lower, Bone hand) {
     final s = upper.a, e = upper.b, h = lower.b;
+    final inward = (shMid - s).normalized;
     LoftSection at(Vec3 p, Vec3 axis, double w, double d, Color c) {
       var f = face - axis * face.dot(axis);
       f = f.length < 1e-6 ? up : f.normalized;
@@ -115,7 +123,10 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
     final ae = (a1 + a2).normalized;
     final sleeveEnd = look.keeper ? kit.shirt : trim;
     r.loft([
-      at(s - a1 * 0.015, a1, 0.064, 0.060, kit.shirt), // omuz kası
+      // Kol gövdenin içinden başlar (açık uç); omuz kası gövdeyle yumuşak birleşir.
+      // Kol gövdenin içinden (omuz ortasına doğru) başlar; yukarı taşmaz.
+      at(s + inward * 0.06 * k - a1 * 0.01, a1, 0.05, 0.05, kit.shirt),
+      at(s + a1 * 0.02, a1, 0.06, 0.058, kit.shirt), // omuz kası
       at(s.lerp(e, 0.3), a1, 0.056, 0.052, kit.shirt),
       // Kol ağzı: aynı yerde iki kesit, renk bıçakla kesilmiş gibi değişir.
       at(s.lerp(e, 0.5), a1, 0.052, 0.049, kit.shirt),
@@ -128,7 +139,7 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
       at(e.lerp(h, 0.72), a2, 0.032, 0.027, sleeve),
       at(e.lerp(h, 0.72), a2, 0.032, 0.027, look.keeper ? const Color(0xFFF4F4F4) : sleeve),
       at(e.lerp(h, 0.92), a2, 0.027, 0.022, look.keeper ? const Color(0xFFF4F4F4) : skin), // bilek
-    ], gloss: 0.16);
+    ], gloss: 0.16, capStart: false);
     // El: kaleci eldiveni büyük ve iki renkli; oyuncu eli küçük.
     final hp = hand.a;
     if (look.keeper) {
@@ -159,12 +170,13 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
     final ak = (a1 + a2).normalized;
     // Uyluk şortun içinden başlar (üstü açık, görünmez); renk sınırları çift kesitle keskin.
     r.loft([
-      at(hp - a1 * 0.07, a1, 0.092, 0.09, kit.shorts),
-      at(hp.lerp(kn, 0.3), a1, 0.090, 0.086, kit.shorts),
-      at(hp.lerp(kn, 0.46), a1, 0.087, 0.083, kit.shorts),
-      at(hp.lerp(kn, 0.46), a1, 0.087, 0.083, trim), // şort kenarı
-      at(hp.lerp(kn, 0.5), a1, 0.086, 0.082, trim),
-      at(hp.lerp(kn, 0.5), a1, 0.079, 0.077, skin),
+      at(hp - a1 * 0.1, a1, 0.09, 0.088, kit.shorts),
+      at(hp.lerp(kn, 0.2), a1, 0.094, 0.09, kit.shorts),
+      // Şort paçası hafif genişler (kumaş bacağa yapışmaz).
+      at(hp.lerp(kn, 0.44), a1, 0.095, 0.091, kit.shorts),
+      at(hp.lerp(kn, 0.44), a1, 0.095, 0.091, trim), // şort kenarı
+      at(hp.lerp(kn, 0.47), a1, 0.095, 0.091, trim),
+      at(hp.lerp(kn, 0.47), a1, 0.08, 0.078, skin),
       at(hp.lerp(kn, 0.8), a1, 0.066, 0.064, skin),
       at(kn, ak, 0.055, 0.058, skin), // diz
       at(kn.lerp(an, 0.08), a2, 0.055, 0.057, skin, back: 0.003),
@@ -209,6 +221,8 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
         r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false);
       case Part.brow:
         r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false);
+      case Part.mouth:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A1416), gloss: 0.3, ink: false);
       case Part.neck when b.cosmetic:
         // Burun ve kulaklar.
         r.capsule(b.a, b.b, b.r, null, color: skin, rb: b.rb, gloss: 0.24, ink: false);

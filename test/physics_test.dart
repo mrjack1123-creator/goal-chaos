@@ -6,6 +6,7 @@ import 'package:inkick/physics/body.dart';
 import 'package:inkick/physics/camera.dart';
 import 'package:inkick/physics/free_kick.dart';
 import 'package:inkick/physics/keeper.dart';
+import 'package:inkick/physics/kicker.dart';
 import 'package:inkick/physics/shot_fitter.dart';
 import 'package:inkick/physics/vec3.dart';
 
@@ -243,6 +244,22 @@ void main() {
       final withWall = Keeper.bisectorX(-6, 20, 3.66, 19.55, wall: true);
       expect(withWall, greaterThan(left));
       expect(Keeper.bisectorX(0, 20, 3.66, 19.55).abs(), lessThan(1e-9));
+    });
+
+    test('şutçu topa koşu süresinin sonunda bir kez değer', () {
+      final k = Kicker(ball: Vec3.zero, right: const Vec3(1, 0, 0), forward: const Vec3(0, 0, 1));
+      k.startRun();
+      var contacts = 0;
+      var t = 0.0, at = -1.0;
+      while (t < 1.5) {
+        if (k.advance(1 / 120, t)) {
+          contacts++;
+          at = t;
+        }
+        t += 1 / 120;
+      }
+      expect(contacts, 1);
+      expect(at, closeTo(Kicker.runTime, 0.02));
     });
 
     test('zürafa boynu barajın üstünden aşan topu keser', () {

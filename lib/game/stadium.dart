@@ -40,8 +40,8 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
     final size = Size(game.size.x, game.size.y);
     _back = _record((c) => _paintBack(c, cam, s, size));
     for (var g = 0; g < crowdGroups; g++) {
-      _calm.add(_record((c) => _paintCrowd(c, cam, s, size, g, wild: false)));
-      _wild.add(_record((c) => _paintCrowd(c, cam, s, size, g, wild: true)));
+      _calm.add(_record((c) => _paintCrowd(c, cam, s, size, g, wild: false, away: game.wallKit)));
+      _wild.add(_record((c) => _paintCrowd(c, cam, s, size, g, wild: true, away: game.wallKit)));
     }
     _front = _record((c) => _paintFront(c, cam, s, size, game.grass));
     _builtWithGrass = game.grass != null;
@@ -146,6 +146,8 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
       _rebuild(cam);
     }
 
+    canvas.save();
+    game.applyZoom(canvas);
     canvas.drawPicture(_back!);
     final energy = game.crowdEnergy;
     final wild = energy > 0.5;
@@ -163,6 +165,7 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
     _renderFlags(canvas, energy);
     _renderSmoke(canvas, energy);
     canvas.drawPicture(_front!);
+    canvas.restore();
   }
 
   void _renderFlags(Canvas c, double energy) {
@@ -299,7 +302,8 @@ const _skins = [
 
 /// Bir seyirci grubunu çizer. Tüm gruplar aynı rastgele diziyi izler,
 /// böylece her taraftarın rengi ve yeri iki çizimde de aynı kalır.
-void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group, {required bool wild}) {
+void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group,
+    {required bool wild, Kit away = const Kit(Color(0xFFE53935), Color(0xFFFFFFFF), Color(0xFFE53935))}) {
   final pr = Projector(cam);
   final w = size.width;
   final standZ = s.distance + _standGap;
@@ -333,7 +337,20 @@ void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group, {r
       final bw = 0.44 * ppm * scale, bh = 0.55 * ppm * scale;
       final hr = 0.12 * ppm * (kid ? 0.85 : 1);
       final head = base.translate(0, -bh - hr);
-      final dress = ultra ? const Color(0xFF15151A) : shirt;
+      // Tribün blokları: solda bizim taraftar (turkuaz/beyaz), ortada karışık ama
+      // yumuşak tonlar, sağda rakip taraftar (forma rengi). Arka sıralar loşlaşır.
+      final zone = base.dx / w;
+      final Color team;
+      if (ultra) {
+        team = const Color(0xFF26304A);
+      } else if (zone < 0.34) {
+        team = temper < 0.72 ? Kit.home.shirt : const Color(0xFFF2F2F2);
+      } else if (zone > 0.66) {
+        team = temper < 0.72 ? away.shirt : away.shorts;
+      } else {
+        team = Color.lerp(shirt, const Color(0xFF8A93A8), 0.35)!;
+      }
+      final dress = Color.lerp(team, const Color(0xFF242E4A), (r / _rows) * 0.45)!;
       final armsUp = ultra || (wild ? temper < 0.8 : temper < 0.2);
       if (armsUp) {
         arm
@@ -384,6 +401,17 @@ void _paintFront(Canvas c, Camera cam, FreeKickSetup s, Size size, Image? grass)
   final pr = Projector(cam);
   final d = s.distance;
   final standZ = d + _standGap;
+
+  // Çatı gölgesi: tribünün üst sıraları loş (göz sahaya odaklansın).
+  final standBottom = cam.project(Vec3(0, _baseY, standZ)).dy;
+  if (standBottom > 0) {
+    c.drawRect(
+      Rect.fromLTRB(0, -200, size.width, standBottom),
+      Paint()
+        ..shader = Gradient.linear(Offset(0, standBottom - 260), Offset(0, standBottom),
+            [const Color(0x8C0E1226), const Color(0x00000000)]),
+    );
+  }
 
   // Tribünün ön duvarı.
   pr.fillPolygon(c, [
@@ -460,7 +488,7 @@ void _paintHead(Canvas c, Offset head, double r, Color skin, Color hair, Color a
   final p = Paint();
   if (ultra) {
     // Kar maskesi: siyah baş, göz yarığında ten rengi.
-    p.color = const Color(0xFF0B0B0E);
+    p.color = const Color(0xFF2A2F3A);
     c.drawCircle(head, r * 1.05, p);
     p.color = skin;
     c.drawRRect(

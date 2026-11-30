@@ -72,6 +72,9 @@ class Keeper {
   /// Sevinç duruşu (yalnızca görsel; top ölünce).
   bool cheering = false;
 
+  /// Gol yedi (yüz ifadesi için).
+  bool sad = false;
+
   static const double standPelvis = 0.92;
 
   Keeper({required this.skill, required this.homeX, required this.z})
@@ -241,6 +244,9 @@ class Keeper {
       handL: reach ? _handL : null,
       handR: reach ? _handR : null,
       arms: cheering ? ArmStyle.up : ArmStyle.ready,
+      // Uçarken bağırır, tutunca/kurtarınca sevinir, gol yiyince somurtur.
+      mouth: sad ? -1 : (cheering || holding ? 1 : (diving ? 0.7 : 0)),
+      eyes: diving && !holding ? 1.2 : 1,
     );
     body.setPose(buildHuman(pose, height: 1.88, keeper: true), dt);
   }

@@ -13,7 +13,10 @@ class Kicker {
   final Vec3 right, forward;
 
   /// Koşunun başından topa vuruşa kadar geçen süre (sn).
-  static const double runTime = 0.46;
+  static const double runTime = 0.58;
+
+  /// Koşudan önceki hazırlık (geriye yaslanıp çökme) süresi.
+  static const double windUp = 0.12;
 
   final Body body = Body();
 
@@ -86,7 +89,10 @@ class Kicker {
           handR: start - right * 0.32 + Vec3(0, 0.95, 0) + forward * 0.05,
         );
       case KickerState.running:
-        final u = (_t / runTime).clamp(0.0, 1.0);
+        // Hazırlık: geriye yaslanır, dizler bükülür, kollar açılır; sonra fırlar.
+        final wind = (_t / windUp).clamp(0.0, 1.0);
+        final prep = _t < windUp ? math.sin(wind * math.pi / 2) : math.max(0.0, 1 - (_t - windUp) / 0.08);
+        final u = ((_t - windUp) / (runTime - windUp)).clamp(0.0, 1.0);
         // Koşu: hızlanarak topa yaklaşır, adımlar sıklaşır, son adımda vuruş.
         final pos = start.lerp(plant, u * u * (3 - 2 * u));
         final stride = math.sin(u * math.pi * 3.2);
@@ -95,9 +101,10 @@ class Kicker {
         final kickPhase = ((u - 0.7) / 0.3).clamp(0.0, 1.0);
         final kickLeg = -1.1 + kickPhase * 1.9; // geriden öne
         pose = HumanPose(
-          pelvis: pos + Vec3(0, 0.93 - bob, 0),
+          pelvis: pos + Vec3(0, 0.93 - bob - 0.06 * prep, 0) - forward * (0.08 * prep),
           yaw: yaw,
-          lean: 0.22 - kickPhase * 0.12,
+          lean: 0.22 - kickPhase * 0.12 - 0.35 * prep,
+          mouth: kickPhase > 0.5 ? 0.6 : 0,
           roll: -0.12 * kickPhase,
           // Kişinin sağ bacağı yerelde "L" tarafındadır (kaleye bakarken).
           legL: kickPhase > 0 ? kickLeg : 0.55 * stride,
@@ -147,6 +154,7 @@ class Kicker {
           kneeL: moving ? 0.5 + 0.5 * stride.abs() : 0.2,
           kneeR: moving ? 0.5 + 0.5 * stride.abs() : 0.2,
           arms: happy ? ArmStyle.up : (sad ? ArmStyle.head : ArmStyle.guard),
+          mouth: happy ? 1 : (sad ? -1 : 0),
         );
     }
     body.setPose(buildHuman(pose, height: 1.84), dt);

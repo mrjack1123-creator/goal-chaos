@@ -314,7 +314,12 @@ class Renderer3D {
   /// değişen, insansı biçimler için. Kesitler sırayla verilir; uçlar kapatılır.
   /// [exponent] > 2 kesiti köşeleştirir (göğüs kafesi gibi), 2 = elips.
   void loft(List<LoftSection> s,
-      {double gloss = 0.18, bool ink = true, double exponent = 2, bool capStart = true, bool capEnd = true}) {
+      {double gloss = 0.18,
+      bool ink = true,
+      double exponent = 2,
+      bool capStart = true,
+      bool capEnd = true,
+      double zBias = 0}) {
     if (s.length < 2) return;
     var maxW = 0.0;
     var mx = 0.0, my = 0.0, mz = 0.0;
@@ -430,7 +435,7 @@ class Renderer3D {
         if (c != null) inks.add(c);
       }
     }
-    _emit(rows, seg, null, null, gloss, mx, my, mz, maxW, inks, vertexColored: true);
+    _emit(rows, seg, null, null, gloss, mx, my, mz, maxW, inks, vertexColored: true, zBias: zBias);
   }
 
   /// Köşeleri aydınlat, izdüşür; görünen dörtgenleri bir parça olarak sakla.

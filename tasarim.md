@@ -119,6 +119,15 @@ Her bölümün bir görevi vardır, örneğin:
 - **Şutçu:** Bizim takım formalı oyuncu topun sol arkasında bekler. Çizgi bitince koşar, sol ayağını basar, sağ ayağıyla vurur (top tam ayak değdiği anda çıkar), ayağını savurur, sonra görüşü kapatmamak için sola koşar; golde sevinir, kaçırınca elleri başında.
 - **Toplar:** Klasik, Zebra (2 gol), Ateş (5), Yıldız (9), Gökkuşağı (14), Galaksi (20). Açılan top otomatik takılır, ekranda "YENİ TOP: …" yazar. (Kalıcı kayıt ve seçim ekranı menülerle gelecek.)
 
+### 4.3e Yayın kamerası, ses, kişilik, menü (v0.7)
+- **Kamera:** Top yola çıkınca görüntü kaleye doğru 1,6 kata kadar yakınlaşır ve kale ekranın üst-ortasına gelir; kaleci ve file büyür. Top kale ağzının 2 m önüne gelince ağır çekim (0,3×), sonuçtan yarım saniye sonra normale döner.
+- **Ses:** `tools/synth/synth.dart` kodla üretir (lisans yok): vuruş, direk "tınn", file, eldiven, düdük, kalabalık uğultusu (döngü, coşkuya göre yükselir), gol tezahüratı, "Ooo!", yeni top "pling". Tarayıcıda ilk dokunuşta açılır.
+- **Kişilik:** Barajdaki her oyuncunun kendi zıplama anı/gücü, el duruşu, baş hareketi var; tepkiler sırayla gelir (eller başta, belde, dizlerde; kollar havada, tek yumruk). Yüz ifadeleri: ağız (kapalı / açık / somurtkan), gözler (kısık / açık). Şutçu koşudan önce geriye yaslanıp hazırlanır.
+- **Tribün:** Solda bizim taraftar (turkuaz/beyaz), ortada yumuşak tonlar, sağda rakip forma rengi; arka sıralar loş, üstte çatı gölgesi.
+- **Arayüz:** Sonuç yazısı mürekkep kenarlı, eğik ve çimin üstünde (aksiyonu kapatmaz). Ana menü: Oyna, Toplar (seçim, kilitliler gol sayısıyla), Ses aç/kapa, en iyi skor, toplam gol. Oyunda üst ortada menü düğmesi.
+- **Kayıt (cihazda):** toplam gol, en iyi skor, seçili top, ses tercihi. Toplar toplam golle açılır.
+- **Henüz yok:** Sezon modu (ülke seçimi, kupa), Meydan Okumalar, dil dosyası, OFL yazı tipi (indirmek için onay gerekiyor).
+
 ### 4.4 Puan, seri ve tribün coşkusu
 - Gol: 100 · Doksan: +150 · Direkten içeri: +75 · Falso bonusu (eğriliğe göre en çok +80) · Barajın üstünden ya da yanından dolanma: +50.
 - **Seri:** Arka arkaya gollerde çarpan artar (×1, ×1.5, ×2 … en çok ×3). Kaçırınca sıfırlanır. Seri adları: ISINDI! → ÇİFTE! → HAT-TRICK! → DURDURULAMAZ! → EFSANE!
