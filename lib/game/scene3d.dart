@@ -564,7 +564,8 @@ void _fingers(Renderer3D r, Vec3 wrist, Vec3 dir, Color skin,
 
 /// Saç: kafanın üstünü saran kabuk, kenarları dağınık tutamlarla, karakter başına farklı.
 void _hairCap(Renderer3D r, Bone head, Look look) {
-  final c = head.a + const Vec3(0, 0.012, 0.012);
+  // Saç yüzün arkasında: kabuk geriye kayık (+z arka), alın açık.
+  final c = head.a + const Vec3(0, 0.02, 0.035);
   final rad = head.r * 1.02;
   final hair = look.hair;
   // Üst kabuk: kafanın yukarı yarısını saran, hafif büyük küre (yüz yerine iki ayrı çizgi kalır).
@@ -583,9 +584,12 @@ void _hairCap(Renderer3D r, Bone head, Look look) {
   }
   if (look.hairStyle == HairStyle.curly) {
     // Kıvırcık: birkaç küçük top tutam.
+    // Tutamlar yalnızca arka yarıda (+z): öne taşmasın.
     for (var i = 0; i < 6; i++) {
       final a = i * math.pi / 3;
-      r.sphere(c + Vec3(math.cos(a) * rad * 0.8, rad * 0.75, math.sin(a) * rad * 0.8), rad * 0.3,
+      final z = math.sin(a) * rad * 0.8;
+      if (z < 0) continue;
+      r.sphere(c + Vec3(math.cos(a) * rad * 0.8, rad * 0.75, z), rad * 0.3,
           null, color: hair, gloss: 0.2, segments: 8);
     }
   }
