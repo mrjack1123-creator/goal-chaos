@@ -28,7 +28,9 @@ Bir defter sayfasında, parmağınla topun izleyeceği eğriyi çizersin. Top bu
    | Bitiş noktası | Hedeflenen yer (kalede bir nokta) |
    | Kirişten (düz çizgiden) ne kadar ve hangi yöne saptığı | Falso miktarı ve yönü (Magnus etkisi) |
    | Çizim hızı (isteğe bağlı) | Gücün küçük bir kısmı (ustalık için) |
-3. Kod, çizilen eğriye **en yakın** uçuşu veren başlangıç hızını ve dönüşü küçük bir arama ile bulur. Sonra top gerçek fizikle uçar. Yani top çizgiyi birebir kopyalamaz ama ona çok yakın gider. Fizik dürüst kalır, oyuncu da "çizdiğim gibi gitti" hissini alır.
+3. Kod, çizginin **bittiği yere**, çizginin **büküldüğü yönde ve miktarda** falsoyla giden gerçek vuruşu bulur ("nişan kaydırma": düz nişan → uçuş hesabı → sapma kadar ters düzeltme, birkaç tur). Sonra top gerçek fizikle uçar. Top her zaman çizginin ucuna gider ve çizilen yönde döner. Fizik dürüst kalır, oyuncu da "çizdiğim gibi gitti" hissini alır.
+   - *Not (ilk denemeden öğrendiğimiz):* Çizginin ekrandaki şeklini birebir taklit etmeye çalışmak, perspektif yüzünden yanlış sonuç verdi. Ekranda yakın kısım büyük, uzak kısım küçük görünüyor. Bu yüzden yalnızca bitiş noktası ve bükülme kullanılıyor.
+   - Falso gerçek değerin 1,6 katı (oyun hissi için). En yüksek falso, topu yolda yaklaşık 1,5–2 m yana açar.
 4. Fiziksel olarak imkânsız bir çizgi (aşırı keskin dönüş) çizilirse en yakın mümkün eğri seçilir. Ekranda kurşun kalemle hafif bir düzeltme çizgisi gösterilir.
 5. Atıştan önce çizgiyi silip yeniden çizebilirsin. Atış ancak "parmağı kaldır + kısa bekleme" ya da çift dokunuşla başlar (Ayarlar'dan seçilir).
 

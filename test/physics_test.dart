@@ -1,0 +1,174 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:inkick/physics/ball.dart';
+import 'package:inkick/physics/camera.dart';
+import 'package:inkick/physics/free_kick.dart';
+import 'package:inkick/physics/shot_fitter.dart';
+import 'package:inkick/physics/vec3.dart';
+
+BallState fly(Shot shot, double seconds, {Vec3 wind = Vec3.zero}) {
+  var s = BallState(
+    pos: const Vec3(0, 0.11, 0),
+    vel: shot.velocity,
+    spin: Vec3(0, shot.sideSpin, 0),
+  );
+  for (var t = 0.0; t < seconds; t += 1 / 120) {
+    s = BallPhysics.step(s, 1 / 120, wind: wind);
+  }
+  return s;
+}
+
+void main() {
+  group('Top fiziği', () {
+    test('falsosuz ve rüzgârsız top yana sapmaz', () {
+      final s = fly(const Shot(Vec3(0, 6, 25), 0), 0.8);
+      expect(s.pos.x.abs(), lessThan(1e-9));
+    });
+
+    test('artı yan falso topu sağa, eksi sola döndürür', () {
+      final right = fly(const Shot(Vec3(0, 6, 25), 50), 0.8);
+      final left = fly(const Shot(Vec3(0, 6, 25), -50), 0.8);
+      expect(right.pos.x, greaterThan(1.5));
+      expect(left.pos.x, lessThan(-1.5));
+    });
+
+    test('hava direnci topu yavaşlatır', () {
+      final s = fly(const Shot(Vec3(0, 0, 30), 0), 0.5);
+      expect(Vec3(s.vel.x, 0, s.vel.z).length, lessThan(30));
+    });
+
+    test('yandan esen rüzgâr topu iter', () {
+      final s = fly(const Shot(Vec3(0, 6, 25), 0), 0.8,
+          wind: const Vec3(5, 0, 0));
+      expect(s.pos.x, greaterThan(0.1));
+    });
+  });
+
+  group('Çizgiden vuruşa', () {
+    final setup = FreeKickSetup.standard(wallCount: 0);
+    final camera = Camera.forSetup(setup, 390, 844);
+    final fitter = ShotFitter(setup, camera);
+
+    Vec3 endOf(Shot s) => ShotFitter.trajectory(setup, s).last;
+
+    List<Offset> curvedStroke(Offset from, Offset to, double bulgePx) => [
+          for (var i = 0; i <= 30; i++)
+            Offset.lerp(from, to, i / 30)! +
+                Offset(bulgePx * math.sin(i / 30 * math.pi), 0),
+        ];
+
+    test('top çizginin bittiği yere gider', () {
+      final from = camera.project(setup.ballStart);
+      const goalPoint = Vec3(-2.8, 1.9, 22);
+      final to = camera.project(goalPoint);
+      final shot = fitter.fit(curvedStroke(from, to, 90))!;
+      expect((endOf(shot) - goalPoint).length, lessThan(0.3));
+    });
+
+    test('en yüksek falsoda da top çizginin ucuna gider', () {
+      for (final setup in [
+        FreeKickSetup.standard(),
+        FreeKickSetup.standard(ballX: 5, distance: 26),
+        FreeKickSetup.standard(ballX: -6, distance: 18),
+      ]) {
+        final cam = Camera.forSetup(setup, 375, 812);
+        final f = ShotFitter(setup, cam);
+        final from = cam.project(setup.ballStart);
+        for (final goalPoint in const [Vec3(-3.2, 2.1, 0), Vec3(3.2, 2.1, 0)]) {
+          final gp = Vec3(goalPoint.x, goalPoint.y, setup.distance);
+          for (final b in const [-160.0, 160.0]) {
+            final shot = f.fit(curvedStroke(from, cam.project(gp), b))!;
+            final end = ShotFitter.trajectory(setup, shot).last;
+            expect((end - gp).length, lessThan(0.15),
+                reason: 'top ${setup.ballX}, hedef $gp, şişme $b → $end');
+          }
+        }
+      }
+    });
+
+    test('sağa şişen çizgi sola döndüren falso verir (ve tersi)', () {
+      final from = camera.project(setup.ballStart);
+      final to = camera.project(const Vec3(0, 1.5, 22));
+      expect(fitter.fit(curvedStroke(from, to, 80))!.sideSpin, lessThan(-20));
+      expect(fitter.fit(curvedStroke(from, to, -80))!.sideSpin, greaterThan(20));
+      expect(fitter.fit(curvedStroke(from, to, 0))!.sideSpin.abs(), lessThan(1));
+    });
+
+    test('falsolu vuruş yolda gerçekten yana açılır', () {
+      final from = camera.project(setup.ballStart);
+      final to = camera.project(const Vec3(0, 1.5, 22));
+      final shot = fitter.fit(curvedStroke(from, to, 100))!;
+      final traj = ShotFitter.trajectory(setup, shot);
+      final mid = traj[traj.length ~/ 2];
+      // Topun yolu, başlangıç–bitiş doğrusundan (kirişten) sağa açılmalı.
+      final chordX = traj.first.x + (traj.last.x - traj.first.x) * mid.z / traj.last.z;
+      expect(mid.x - chordX, greaterThan(0.8), reason: "orta nokta: $mid");
+    });
+
+    test('aşağı doğru çizgi vuruş sayılmaz', () {
+      final from = camera.project(setup.ballStart);
+      expect(fitter.fit(curvedStroke(from, from.translate(0, 120), 0)), isNull);
+    });
+
+    test('çok kısa çizgi vuruş sayılmaz', () {
+      final p = camera.project(setup.ballStart);
+      expect(fitter.fit([p, p.translate(5, -5)]), isNull);
+    });
+
+    test('aimAt hedefe yakın vurur', () {
+      const target = Vec3(2.5, 1.5, 22);
+      final end = endOf(ShotFitter.aimAt(setup, target));
+      expect((end - target).length, lessThan(0.1));
+    });
+  });
+
+  group('Uçuş ve sonuç', () {
+    Outcome run(FreeKickSetup setup, Shot shot) {
+      final sim = FlightSim(setup, shot)..advance(4);
+      return sim.outcome!;
+    }
+
+    test('alçak top baraja çarpar', () {
+      final setup = FreeKickSetup.standard(ballX: 0);
+      final shot = Shot(Vec3(setup.wallX * 0.2, 3, 20), 0);
+      expect(run(setup, shot), Outcome.wall);
+    });
+
+    test('üst köşeye (doksana) giden top kaleciyi geçer', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(3.3, 2.1, 22));
+      final sim = FlightSim(setup, shot)..advance(4);
+      expect(sim.outcome, Outcome.goal);
+      expect(sim.topCorner, isTrue);
+    });
+
+    test('ilk sahne: barajın sağından dolanan falsolu vuruş', () {
+      // Tarayıcıda elle denenen çizginin aynısı (375×812 ekran).
+      final setup = FreeKickSetup.standard();
+      final cam = Camera.forSetup(setup, 375, 812);
+      final stroke = [
+        for (var i = 0; i <= 40; i++)
+          Offset(
+            187 + (75 - 187) * i / 40 + 120 * math.sin(i / 40 * math.pi),
+            650 + (180 - 650) * i / 40,
+          ),
+      ];
+      final shot = ShotFitter(setup, cam).fit(stroke)!;
+      final sim = FlightSim(setup, shot)..advance(4);
+      expect(sim.outcome, Outcome.goal);
+    });
+
+    test('ortaya giden yavaş top kurtarılır', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(0.3, 1.0, 22), speed: 20);
+      expect(run(setup, shot), Outcome.saved);
+    });
+
+    test('kalenin dışına giden top kaçar', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(6, 1.0, 22));
+      expect(run(setup, shot), Outcome.miss);
+    });
+  });
+}

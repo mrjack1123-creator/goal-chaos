@@ -1,0 +1,86 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'free_kick.dart';
+import 'vec3.dart';
+
+/// Topun arkasındaki kamera. Top ile kale ortasını birleştiren doğrunun
+/// gerisinde, biraz yukarıda durur ve kaleye bakar. Top her zaman ekranın
+/// alt ortasında, kale üst ortasında görünür.
+class Camera {
+  static const double height = 3.2; // m
+  static const double back = 6.0; // topun kaç m gerisinde
+
+  /// Top ve kale ağzının ekrandaki dikey yerleri (ekran yüksekliğine oranla).
+  static const double ballRow = 0.80;
+  static const double goalRow = 0.27;
+
+  final double width, screenHeight;
+  final Vec3 pos;
+  final double sinYaw, cosYaw;
+  final double focal;
+  final double principalY;
+
+  Camera._(this.width, this.screenHeight, this.pos, this.sinYaw, this.cosYaw,
+      this.focal, this.principalY);
+
+  factory Camera.forSetup(FreeKickSetup s, double w, double h) {
+    final ball = s.ballStart;
+    final goal = Vec3(0, 0, s.distance);
+    // Yatay düzlemde kaleden topa doğru birim yön.
+    var dx = ball.x - goal.x, dz = ball.z - goal.z;
+    final len = math.sqrt(dx * dx + dz * dz);
+    dx /= len;
+    dz /= len;
+    final pos = Vec3(ball.x + dx * back, height, ball.z + dz * back);
+    // Kamera -dx,-dz yönüne bakar.
+    final sinYaw = -dx, cosYaw = -dz;
+
+    final distBall = back;
+    final distGoal = len + back;
+    final tanBall = (height - ball.y) / distBall;
+    final tanGoal = (height - 1.0) / distGoal; // kale ağzının ortası (1 m)
+    var focal = (ballRow - goalRow) * h / (tanBall - tanGoal);
+    // Kale ekranın %85'inden geniş olmasın.
+    final maxFocal = 0.85 * w * distGoal / (2 * FreeKickSetup.goalHalfWidth);
+    if (focal > maxFocal) focal = maxFocal;
+    final principalY = ballRow * h - focal * tanBall;
+    return Camera._(w, h, pos, sinYaw, cosYaw, focal, principalY);
+  }
+
+  /// Dünya → kamera koordinatı (x sağ, y yukarı, z ileri).
+  Vec3 _toCamera(Vec3 p) {
+    final d = p - pos;
+    return Vec3(
+      d.x * cosYaw - d.z * sinYaw,
+      d.y,
+      d.x * sinYaw + d.z * cosYaw,
+    );
+  }
+
+  Offset project(Vec3 p) {
+    final c = _toCamera(p);
+    final z = c.z < 0.3 ? 0.3 : c.z;
+    return Offset(width / 2 + focal * c.x / z, principalY - focal * c.y / z);
+  }
+
+  /// [p] noktasında 1 metrenin kaç piksel olduğu.
+  double pixelsPerMeter(Vec3 p) {
+    final z = _toCamera(p).z;
+    return focal / (z < 0.3 ? 0.3 : z);
+  }
+
+  /// Ekrandaki bir noktadan çıkan ışının z = [z] düzlemini kestiği dünya noktası.
+  Vec3 unprojectOnPlaneZ(Offset s, double z) {
+    // Kamera uzayında ışın yönü.
+    final rx = (s.dx - width / 2) / focal;
+    final ry = -(s.dy - principalY) / focal;
+    const rz = 1.0;
+    // Dünyaya geri döndür (yaw'ın tersi).
+    final wx = rx * cosYaw + rz * sinYaw;
+    final wz = -rx * sinYaw + rz * cosYaw;
+    final wy = ry;
+    final t = wz.abs() < 1e-6 ? 0.0 : (z - pos.z) / wz;
+    return Vec3(pos.x + wx * t, pos.y + wy * t, z);
+  }
+}
