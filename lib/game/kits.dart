@@ -7,6 +7,9 @@ class Kit {
   final Color socks;
   const Kit(this.shirt, this.shorts, this.socks);
 
+  /// Yaka, kol ve çorap şeritlerinin rengi: açık formada koyu, koyu formada beyaz.
+  Color get trim => shirt.computeLuminance() > 0.55 ? const Color(0xFF1E2A44) : const Color(0xFFFFFFFF);
+
   /// Deneme sahnesindeki rakip formaları (sezon modunda bayrak renklerinden gelecek).
   static const List<Kit> samples = [
     Kit(Color(0xFFE53935), Color(0xFFFFFFFF), Color(0xFFE53935)),

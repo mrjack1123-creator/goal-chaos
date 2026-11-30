@@ -264,6 +264,7 @@ class PitchView extends PositionComponent
       ..color = const Color(0xFF0B2A0B)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6);
     for (final b in [...w.posts, ...w.keeper.body.bones, for (final p in w.wall) ...p.bones]) {
+      if (b.cosmetic) continue;
       canvas.drawPath(r3.shadowOf(b.a, b.b, b.r), ink);
     }
     canvas.drawPath(r3.shadowOf(w.ball.pos, w.ball.pos, BallPhysics.radius), ink);

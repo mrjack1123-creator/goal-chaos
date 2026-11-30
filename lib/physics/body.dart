@@ -24,16 +24,34 @@ enum Part {
 /// bu yüzden ekranda gördüğün şey, topun çarptığı şeyin ta kendisidir.
 class Bone {
   final Vec3 a, b;
+
+  /// [a] ucundaki yarıçap.
   final double r;
+
+  /// [b] ucundaki yarıçap (incelen uzuvlar için; verilmezse [r]).
+  final double rb;
+
+  /// Önden arkaya basıklık (1 = yuvarlak, 0.65 = göğüs gibi yassı). Dünya z ekseninde.
+  final double flat;
+
   final Part part;
+
+  /// Yalnızca görünüş için (burun, kulak): çarpışmaya ve gölgeye katılmaz.
+  final bool cosmetic;
 
   /// Uç noktaların hızı (m/sn). Hareket eden kaleci eli topu iter.
   final Vec3 va, vb;
 
   const Bone(this.a, this.b, this.r, this.part,
-      {this.va = Vec3.zero, this.vb = Vec3.zero});
+      {double? rb, this.flat = 1, this.cosmetic = false, this.va = Vec3.zero, this.vb = Vec3.zero})
+      : rb = rb ?? r;
 
-  Bone withVelocity(Vec3 va, Vec3 vb) => Bone(a, b, r, part, va: va, vb: vb);
+  Bone withVelocity(Vec3 va, Vec3 vb) =>
+      Bone(a, b, r, part, rb: rb, flat: flat, cosmetic: cosmetic, va: va, vb: vb);
+
+  Bone shifted(Vec3 d) => Bone(a + d, b + d, r, part, rb: rb, flat: flat, cosmetic: cosmetic);
+
+  double radiusAt(double t) => r + (rb - r) * t;
 }
 
 /// Topla bir kemik arasındaki temas.
@@ -50,16 +68,22 @@ class Contact {
 
 /// [p] merkezli, [radius] yarıçaplı küre bu kemiğe değiyor mu?
 Contact? sphereVsBone(Vec3 p, double radius, Bone bone) {
+  if (bone.cosmetic) return null;
   final ab = bone.b - bone.a;
   final len2 = ab.lengthSquared;
   final t = len2 < 1e-12 ? 0.0 : ((p - bone.a).dot(ab) / len2).clamp(0.0, 1.0);
   final q = bone.a + ab * t;
   final d = p - q;
-  final dist = d.length;
-  final reach = radius + bone.r;
+  final rr = bone.radiusAt(t);
+  final reach = radius + rr;
+  // Yassı kemik: derinlik ekseninde yarıçap rr*flat; topla birlikte şişirilmiş elips.
+  final k = reach / (rr * bone.flat + radius);
+  final scaled = Vec3(d.x, d.y, d.z * k);
+  final dist = scaled.length;
   if (dist >= reach) return null;
-  final n = dist < 1e-9 ? const Vec3(0, 0, -1) : d * (1 / dist);
-  return Contact(n, reach - dist, bone.va.lerp(bone.vb, t), bone);
+  final grad = Vec3(d.x, d.y, d.z * k * k);
+  final n = dist < 1e-9 ? const Vec3(0, 0, -1) : grad.normalized;
+  return Contact(n, (reach - dist) / math.max(1, k), bone.va.lerp(bone.vb, t), bone);
 }
 
 /// Kemiklerden oluşan bir vücut. Her adımda yeni duruş verilir;
@@ -145,7 +169,7 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
       Vec3(p.pelvis.x + (x * c + y * s) * k, p.pelvis.y + (-x * s + y * c) * k, p.pelvis.z + z * k);
 
   final bend = p.crouch;
-  final neck = w(0, 0.5), headC = w(p.headTurn, 0.72);
+  final neck = w(0, 0.5), headC = w(p.headTurn, 0.69), headTop = w(p.headTurn, 0.75);
   final shL = w(-0.21, 0.47), shR = w(0.21, 0.47);
   final hipL = w(-0.1, -0.02), hipR = w(0.1, -0.02);
   final kneeL = w(-0.13, -0.47 + bend * 0.1, -0.12 * bend);
@@ -173,29 +197,35 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
 
   final (elL, haL) = arm(shL, p.handL, -1);
   final (elR, haR) = arm(shR, p.handR, 1);
-  final toe = Vec3(0, 0, -0.14 * k);
+  final toe = Vec3(0, -0.01, -0.17 * k);
   final handR0 = keeper ? 0.085 : 0.048;
 
+  final ht = p.headTurn;
   final bones = <Bone>[
-    Bone(w(0, 0.06), w(0, 0.38), 0.155 * k, Part.torso),
-    Bone(neck, w(0, 0.6), 0.06 * k, Part.neck),
-    Bone(headC, headC, 0.122 * k, Part.head),
-    Bone(shL, elL, 0.062 * k, Part.upperArm),
-    Bone(elL, haL, 0.046 * k, Part.forearm),
+    // Gövde: belde ince, göğüste geniş, önden arkaya yassı.
+    Bone(w(0, 0.05), w(0, 0.36), 0.125 * k, Part.torso, rb: 0.165 * k, flat: 0.62),
+    Bone(neck, w(0, 0.6), 0.056 * k, Part.neck, rb: 0.05 * k),
+    // Baş: hafif yumurta biçimli.
+    Bone(headC, headTop, 0.108 * k, Part.head, flat: 0.95),
+    Bone(shL, elL, 0.062 * k, Part.upperArm, rb: 0.05 * k),
+    Bone(elL, haL, 0.05 * k, Part.forearm, rb: 0.038 * k),
     Bone(haL, haL, handR0 * k, Part.hand),
-    Bone(shR, elR, 0.062 * k, Part.upperArm),
-    Bone(elR, haR, 0.046 * k, Part.forearm),
+    Bone(shR, elR, 0.062 * k, Part.upperArm, rb: 0.05 * k),
+    Bone(elR, haR, 0.05 * k, Part.forearm, rb: 0.038 * k),
     Bone(haR, haR, handR0 * k, Part.hand),
-    Bone(hipL, kneeL, 0.078 * k, Part.thigh),
-    Bone(kneeL, footL, 0.056 * k, Part.shin),
-    Bone(footL, footL + toe, 0.045 * k, Part.foot),
-    Bone(hipR, kneeR, 0.078 * k, Part.thigh),
-    Bone(kneeR, footR, 0.056 * k, Part.shin),
-    Bone(footR, footR + toe, 0.045 * k, Part.foot),
-    // Omuz ve kalça genişliği (göğüs ve şort).
-    Bone(w(-0.14, 0.39), w(0.14, 0.39), 0.115 * k, Part.torso),
-    Bone(w(-0.1, 0.2), w(0.1, 0.2), 0.13 * k, Part.torso),
-    Bone(w(-0.08, 0.02), w(0.08, 0.02), 0.115 * k, Part.thigh),
+    Bone(hipL, kneeL, 0.096 * k, Part.thigh, rb: 0.064 * k, flat: 0.92),
+    Bone(kneeL, footL, 0.064 * k, Part.shin, rb: 0.04 * k),
+    Bone(footL, footL + toe, 0.055 * k, Part.foot, rb: 0.045 * k),
+    Bone(hipR, kneeR, 0.096 * k, Part.thigh, rb: 0.064 * k, flat: 0.92),
+    Bone(kneeR, footR, 0.064 * k, Part.shin, rb: 0.04 * k),
+    Bone(footR, footR + toe, 0.055 * k, Part.foot, rb: 0.045 * k),
+    // Omuz genişliği ve kalça (şort).
+    Bone(w(-0.12, 0.36), w(0.12, 0.36), 0.095 * k, Part.torso, flat: 0.68),
+    Bone(w(-0.085, 0.03), w(0.085, 0.03), 0.112 * k, Part.thigh, flat: 0.78),
+    // Burun ve kulaklar (yalnızca görünüş).
+    Bone(w(ht, 0.705, -0.1), w(ht, 0.69, -0.112), 0.02 * k, Part.neck, rb: 0.016 * k, cosmetic: true),
+    Bone(w(ht - 0.104, 0.71), w(ht - 0.104, 0.71), 0.027 * k, Part.neck, cosmetic: true),
+    Bone(w(ht + 0.104, 0.71), w(ht + 0.104, 0.71), 0.027 * k, Part.neck, cosmetic: true),
   ];
   return liftAboveGround(bones);
 }
@@ -204,11 +234,11 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
 List<Bone> liftAboveGround(List<Bone> bones) {
   var low = double.infinity;
   for (final b in bones) {
-    low = math.min(low, math.min(b.a.y, b.b.y) - b.r);
+    low = math.min(low, math.min(b.a.y - b.r, b.b.y - b.rb));
   }
   if (low >= 0) return bones;
   final up = Vec3(0, -low, 0);
-  return [for (final b in bones) Bone(b.a + up, b.b + up, b.r, b.part)];
+  return [for (final b in bones) b.shifted(up)];
 }
 
 /// Boss zürafa: dört bacak, gövde, uzun boyun, baş, boynuzcuklar.

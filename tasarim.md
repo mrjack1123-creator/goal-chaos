@@ -54,6 +54,7 @@ Renkli, canlı bir stadyumda, parmağınla topun izleyeceği eğriyi çizersin. 
 - Güneşin yere düşürdüğü gerçek gölgeler (her kemiğin gölgesi güneş yönünde yere izdüşer).
 - Çim: kodla üretilen çim dokusu, perspektifle yere döşenir; biçme şeritleri ve uzakta hafif pus.
 - Telefonda kare başı süre: hata ayıklama modunda ~6 ms (60 FPS için 16 ms yeterli).
+- **Modeller (v0.3.1):** Uzuvlar incelir (omuzdan bileğe, uyluktan bileğe), gövde belde ince göğüste geniş ve önden arkaya yassıdır; baş hafif yumurta biçimli, burun ve kulaklar var. Forma ayrıntıları: V yaka, kol ve çorap şeritleri, şort kenarı, yan paneller, renkli kramponlar. Saç modelleri: kısa, kıvırcık, uzun, kazınmış, kel. Barajdaki her oyuncunun boyu biraz farklı (1,79–1,91 m). Çarpışma da aynı incelen ve yassı şekilleri kullanır.
 
 ## 4. Derinlik (4.2 "asgari işlev" reddine karşı)
 

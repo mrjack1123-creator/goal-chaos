@@ -9,13 +9,16 @@ import '../physics/vec3.dart';
 import '../render3d/renderer.dart';
 import 'kits.dart';
 
-/// Bir oyuncunun görünüşü: forma, ten, saç.
+/// Bir oyuncunun görünüşü: forma, ten, saç, saç modeli, krampon.
 class Look {
   final Kit kit;
   final Color skin;
   final Color hair;
+  final HairStyle hairStyle;
+  final Color boots;
   final bool keeper;
-  const Look(this.kit, this.skin, this.hair, {this.keeper = false});
+  const Look(this.kit, this.skin, this.hair,
+      {this.hairStyle = HairStyle.short, this.boots = const Color(0xFF15161A), this.keeper = false});
 
   static const skins = [
     Color(0xFFF1C9A0), Color(0xFFC68642), Color(0xFFE0AC69),
@@ -25,55 +28,115 @@ class Look {
     Color(0xFF231710), Color(0xFF111111), Color(0xFF6B4423), Color(0xFFD9B26F), Color(0xFF9A3B1E),
   ];
 
-  factory Look.forWall(Kit kit, int i) =>
-      Look(kit, skins[(i * 5 + 2) % skins.length], hairs[(i * 3 + 1) % hairs.length]);
+  /// Krampon renkleri: siyah, beyaz, neon turuncu, elektrik mavisi, neon yeşil.
+  static const bootColors = [
+    Color(0xFF15161A), Color(0xFFF2F2F2), Color(0xFFFF6A1A), Color(0xFF2F6BFF), Color(0xFF9CFF3A),
+  ];
 
-  static const keeperLook = Look(Kit.keeper, Color(0xFFE0AC69), Color(0xFF231710), keeper: true);
+  factory Look.forWall(Kit kit, int i) => Look(
+        kit,
+        skins[(i * 5 + 2) % skins.length],
+        hairs[(i * 3 + 1) % hairs.length],
+        hairStyle: const [HairStyle.short, HairStyle.curly, HairStyle.long, HairStyle.short, HairStyle.buzz, HairStyle.bald][(i * 2 + 1) % 6],
+        boots: bootColors[(i * 3 + 2) % bootColors.length],
+      );
+
+  static const keeperLook = Look(Kit.keeper, Color(0xFFE0AC69), Color(0xFF231710),
+      hairStyle: HairStyle.short, boots: Color(0xFF15161A), keeper: true);
 }
 
-/// İnsanı kemiklerinden çizer: her kemiğe kendi rengi.
+enum HairStyle { short, buzz, long, bald, curly }
+
+/// İnsanı kemiklerinden çizer: her kemik kendi renginde, forma ayrıntılarıyla.
 void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
-  final kit = look.kit;
+  final kit = look.kit, trim = kit.trim;
+  var mainTorso = true;
   for (final b in bones) {
+    final ab = b.b - b.a;
+    final l2 = ab.lengthSquared;
+    double along(Vec3 p) => l2 < 1e-9 ? 0 : ((p - b.a).dot(ab) / l2).clamp(0.0, 1.0);
+    var gloss = 0.16;
+    final Albedo albedo;
     switch (b.part) {
       case Part.head:
-        r.sphere(b.a, b.r, (n, p) => _headColor(n, look));
+        final up = l2 < 1e-9 ? const Vec3(0, 1, 0) : ab.normalized;
+        albedo = (n, p) => _headColor(n, up, look);
+        gloss = 0.28;
       case Part.hand:
-        r.sphere(b.a, b.r, solid(look.keeper ? const Color(0xFFFF7A1A) : look.skin), gloss: 0.2);
+        // Kaleci eldiveni: avuç (topa bakan yüz) beyaz, sırtı turuncu.
+        albedo = look.keeper
+            ? (n, p) => n.z < -0.25 ? const Color(0xFFF4F4F4) : const Color(0xFFFF7A1A)
+            : solid(look.skin);
+        gloss = 0.25;
       case Part.foot:
-        r.capsule(b.a, b.b, b.r, solid(const Color(0xFF15161A)), gloss: 0.6);
-      case Part.thigh:
-        // Şort uyluğun üst kısmında biter, altta diz (ten) görünür.
-        final ab = b.b - b.a;
-        final l2 = ab.lengthSquared;
-        r.capsule(b.a, b.b, b.r, (n, p) {
-          if (l2 < 1e-6) return kit.shorts;
-          final t = (p - b.a).dot(ab) / l2;
-          return t < 0.62 ? kit.shorts : look.skin;
-        }, gloss: 0.18);
-      default:
-        final c = switch (b.part) {
-          Part.torso || Part.upperArm => kit.shirt,
-          Part.forearm => look.keeper ? kit.shirt : look.skin,
-          Part.thigh => kit.shorts,
-          Part.shin => kit.socks,
-          Part.neck => look.skin,
-          _ => kit.shirt,
+        albedo = (n, p) => n.y < -0.35 ? const Color(0xFFDDDDDD) : look.boots;
+        gloss = 0.75;
+      case Part.torso:
+        final isMain = mainTorso;
+        mainTorso = false;
+        final side = shade(kit.shirt, -0.12);
+        albedo = (n, p) {
+          // V yaka (önde, üstte) ve yanlarda koyu panel.
+          if (isMain && along(p) > 0.95 && n.z < -0.35 && n.x.abs() < 0.22 && n.y > 0.1) return trim;
+          if (n.x.abs() > 0.86) return side;
+          return kit.shirt;
         };
-        // Forma kumaşı az parlar, ten biraz daha.
-        r.capsule(b.a, b.b, b.r, solid(c), gloss: b.part == Part.neck ? 0.25 : 0.18);
+      case Part.upperArm:
+        albedo = (n, p) => !look.keeper && along(p) > 0.82 ? trim : kit.shirt;
+      case Part.forearm:
+        albedo = look.keeper
+            ? (n, p) => along(p) > 0.86 ? const Color(0xFFF4F4F4) : kit.shirt
+            : solid(look.skin);
+        gloss = look.keeper ? 0.16 : 0.24;
+      case Part.thigh:
+        // Leğen kemiği (şort) ile uyluklar: şort uyluğun üst yarısında biter.
+        final isLeg = (b.b - b.a).y.abs() > 0.1 || (b.b - b.a).length > 0.25;
+        albedo = (n, p) {
+          if (!isLeg) return kit.shorts;
+          final t = along(p);
+          if (t < 0.5) return kit.shorts;
+          if (t < 0.55) return trim;
+          return look.skin;
+        };
+      case Part.shin:
+        albedo = (n, p) {
+          final t = along(p);
+          if (t < 0.1) return trim; // çorap bandı
+          if (t > 0.9) return look.boots; // bilek: krampon yakası
+          return kit.socks;
+        };
+      case Part.neck:
+        albedo = solid(look.skin);
+        gloss = 0.24;
+      default:
+        albedo = solid(kit.shirt);
     }
+    r.capsule(b.a, b.b, b.r, albedo, rb: b.rb, flat: b.flat, gloss: gloss);
   }
 }
 
-Color _headColor(Vec3 n, Look look) {
-  // Saç: başın üstü ve arkası. Yüz kameraya (−z) bakar.
-  if (n.y > 0.42 || (n.z > 0.35 && n.y > -0.1)) return look.hair;
-  // Gözler: yüzde iki küçük koyu nokta.
-  if (n.z < -0.8 && n.y > 0.02 && n.y < 0.22 && n.x.abs() > 0.18 && n.x.abs() < 0.38) {
-    return const Color(0xFF1A1410);
+/// Baş: yüz kameraya (−z) bakar. Normal başın kendi eksenine çevrilir,
+/// böylece kaleci yana uçarken de saç başın üstünde kalır.
+Color _headColor(Vec3 n, Vec3 up, Look look) {
+  final side = Vec3(up.y, -up.x, 0);
+  final ny = n.dot(up), nx = n.dot(side), nz = n.z;
+  final ax = nx.abs();
+  // Yüz ayrıntıları (önde).
+  if (nz < -0.7) {
+    if (ny > 0.05 && ny < 0.2 && ax > 0.2 && ax < 0.42) return const Color(0xFF1A1410); // gözler
+    if (ny > 0.25 && ny < 0.33 && ax > 0.16 && ax < 0.46) return shade(look.hair, -0.2); // kaşlar
+    if (ny < -0.3 && ny > -0.38 && ax < 0.2) return shade(look.skin, -0.32); // ağız
   }
-  return look.skin;
+  final bool hair = switch (look.hairStyle) {
+    HairStyle.bald => false,
+    HairStyle.short || HairStyle.buzz =>
+      ny > 0.42 - 0.12 * ax || (nz > 0.2 && ny > -0.25) || (ax > 0.82 && ny > 0.15 && nz > -0.4),
+    HairStyle.long => ny > 0.36 || (nz > -0.05 && ny > -0.8) || (ax > 0.7 && ny > -0.55 && nz > -0.5),
+    HairStyle.curly => ny > 0.3 - 0.1 * ax || (nz > 0.1 && ny > -0.3) || (ax > 0.75 && ny > 0.05),
+  };
+  if (!hair) return look.skin;
+  if (look.hairStyle == HairStyle.buzz) return Color.lerp(look.hair, look.skin, 0.45)!;
+  return look.hair;
 }
 
 /// Boss zürafa: benekli post, takım forması gövdede, koyu boynuzcuklar.

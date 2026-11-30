@@ -87,6 +87,9 @@ class FreeKickSetup {
 
   double get wallHalfWidth => wallCount * wallPlayerWidth / 2;
 
+  /// Barajdaki i. oyuncunun boyu (her biri biraz farklı: 1,79–1,91 m).
+  static double wallPlayerHeight(int i) => 1.79 + ((i * 37) % 5) * 0.03;
+
   /// Barajdaki i. oyuncunun ortası (x).
   double wallPlayerX(int i) =>
       wallX + (i - (wallCount - 1) / 2) * wallPlayerWidth;
@@ -270,7 +273,7 @@ class FlightSim {
             WallPose.cheer => ArmStyle.up,
           },
           headTurn: pose == WallPose.flinch ? (i.isEven ? 0.05 : -0.05) : 0,
-        ));
+        ), height: FreeKickSetup.wallPlayerHeight(i));
       }
       wall[i].setPose(bones, h);
     }

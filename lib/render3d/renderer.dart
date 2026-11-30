@@ -47,12 +47,15 @@ class Renderer3D {
   // ---------- Şekiller ----------
 
   /// Kapsül (a == b ise küre). [gloss] parlaklık (0 mat … 1 parlak).
-  void capsule(Vec3 a, Vec3 b, double r, Albedo albedo, {double gloss = 0.3}) {
+  /// [rb]: b ucundaki yarıçap (incelen uzuv). [flat]: önden arkaya basıklık (dünya z).
+  void capsule(Vec3 a, Vec3 b, double r, Albedo albedo,
+      {double gloss = 0.3, double? rb, double flat = 1}) {
+    final r2 = rb ?? r;
     final mid = a.lerp(b, 0.5);
-    final px = r * cam.pixelsPerMeter(mid);
+    final px = math.max(r, r2) * cam.pixelsPerMeter(mid);
     if (px < 0.6) return;
-    final seg = px < 3 ? 6 : (px < 8 ? 10 : (px < 20 ? 14 : 18));
-    final lat = px < 3 ? 2 : (px < 10 ? 3 : 5);
+    final seg = px < 3 ? 6 : (px < 8 ? 12 : (px < 20 ? 16 : 22));
+    final lat = px < 3 ? 2 : (px < 10 ? 4 : 6);
 
     var axis = b - a;
     final len = axis.length;
@@ -62,35 +65,46 @@ class Renderer3D {
     final q = axis.cross(p);
 
     // Halkalar: a ucundaki yarım küre (aşağıdan), silindir, b ucundaki yarım küre.
-    final rings = <(Vec3 center, double elev)>[];
+    // Konik kısmın eğimi: normaller uca doğru biraz eğilir.
+    final slope = len < 1e-6 ? 0.0 : math.atan((r - r2) / len);
+    final rings = <(Vec3 center, double elev, double rad)>[];
     for (var i = 0; i <= lat; i++) {
-      rings.add((a, -math.pi / 2 + (math.pi / 2) * i / lat));
+      rings.add((a, -math.pi / 2 + (math.pi / 2 + slope) * i / lat, r));
     }
     // Silindir boyunca ara halkalar: renk geçişleri (şort, benek) keskin kalsın.
     final lenPx = len * cam.pixelsPerMeter(mid);
     final along = (lenPx / 5).clamp(1, 14).round();
     for (var i = 1; i < along; i++) {
-      rings.add((a.lerp(b, i / along), 0));
+      rings.add((a.lerp(b, i / along), slope, r + (r2 - r) * i / along));
     }
     for (var i = 0; i <= lat; i++) {
-      rings.add((b, (math.pi / 2) * i / lat));
+      rings.add((b, slope + (math.pi / 2 - slope) * i / lat, r2));
     }
 
     final pos = <List<Vec3>>[], nor = <List<Vec3>>[];
-    for (final (center, elev) in rings) {
+    for (final (center, elev, rad) in rings) {
       final ce = math.cos(elev), se = math.sin(elev);
       final rp = <Vec3>[], rn = <Vec3>[];
       for (var j = 0; j < seg; j++) {
         final t = j / seg * 2 * math.pi;
         final n = (p * (math.cos(t) * ce)) + (q * (math.sin(t) * ce)) + (axis * se);
-        rn.add(n);
-        rp.add(center + n * r);
+        // Konik kısımda halka yarıçapı düz kalır, normal eğilir.
+        final radial = (p * math.cos(t)) + (q * math.sin(t));
+        final off = center == a || center == b ? n * rad : radial * rad;
+        var v = center + off;
+        var nn = n;
+        if (flat != 1) {
+          v = Vec3(v.x, v.y, center.z + (v.z - center.z) * flat);
+          nn = Vec3(n.x, n.y, n.z / flat).normalized;
+        }
+        rn.add(nn);
+        rp.add(v);
       }
       pos.add(rp);
       nor.add(rn);
     }
     _grid(pos, nor, albedo, gloss);
-    _endBatch(mid, r);
+    _endBatch(mid, math.max(r, r2));
   }
 
   /// Bir şeklin üçgenlerini tek parça olarak sakla: şekiller kendi aralarında
@@ -175,13 +189,15 @@ class Renderer3D {
     final sky = light.skyAmbient, gnd = light.groundAmbient, sun = light.sunColor;
     double amb(double s, double g) => (g + (s - g) * hemi) * 0.55;
     final diff = math.max(0.0, n.dot(_l)) * 1.0;
+    // Yere yakın yüzeyler biraz kararır (yumuşak ortam gölgesi).
+    final ao = 0.72 + 0.28 * (p.y / 0.45).clamp(0.0, 1.0);
     final view = (cam.pos - p).normalized;
     final half = (_l + view).normalized;
     final spec = gloss * light.specular * math.pow(math.max(0.0, n.dot(half)), 10 + 50 * gloss);
     final rim = math.pow(1 - math.max(0.0, n.dot(view)), 3) * 0.25;
 
     double ch(double a, double s, double g, double sc) =>
-        (a * (amb(s, g) + sc * diff) + spec + rim * s).clamp(0.0, 1.0);
+        (a * (amb(s, g) * ao + sc * diff) + spec + rim * s).clamp(0.0, 1.0);
     final r = ch(albedo.r, sky.r, gnd.r, sun.r);
     final g = ch(albedo.g, sky.g, gnd.g, sun.g);
     final b = ch(albedo.b, sky.b, gnd.b, sun.b);
