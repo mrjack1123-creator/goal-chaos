@@ -62,7 +62,8 @@ class Kicker {
   }
 
   // Yön: kaleye bakar (yerel −z yüz yönü dünyada [forward] olsun).
-  double get _yaw => math.atan2(forward.x, -forward.z);
+  // Yüz (yerel −z) topa, yani kameraya dönük: vuruş öncesi kamera hep yüzü görür.
+  double get _yaw => math.atan2(-forward.x, forward.z);
 
   Vec3 _at(double side, double fwd) => ball + right * side + forward * fwd;
 

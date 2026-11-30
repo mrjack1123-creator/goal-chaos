@@ -101,8 +101,11 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
         keeper: look.keeper, side: fa == 4 ? -1 : 1);
   }
 
-  // ---- Baş ve yüz ---- (vücudun üstüne; yüz ayrıntıları yalnızca yüz kameraya dönükse)
+  // ---- Baş ve yüz ---- (vücudun üstüne). Her yüz özelliği ayrı kontrol edilir:
+  // baş merkezinden özelliğe giden yön kameraya bakıyorsa çizilir; arkadaki göz gizlenir.
   for (final b in bones) {
+    final hc = bones[2].a;
+    if (_isFeature(b) && (b.a - hc).dot(r.cam.pos - hc) <= 0) continue;
     switch (b.part) {
       case Part.head:
         final ab = b.b - b.a;
@@ -587,3 +590,8 @@ void _hairCap(Renderer3D r, Bone head, Look look) {
     }
   }
 }
+
+/// Yüz özelliği mi (göz, göz bebeği, kaş, ağız, burun/kulak)?
+bool _isFeature(Bone b) =>
+    b.part == Part.eye || b.part == Part.pupil || b.part == Part.brow || b.part == Part.mouth ||
+    (b.part == Part.neck && b.cosmetic);
