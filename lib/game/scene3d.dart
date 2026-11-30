@@ -56,7 +56,9 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
     final l2 = ab.lengthSquared;
     double along(Vec3 p) => l2 < 1e-9 ? 0 : ((p - b.a).dot(ab) / l2).clamp(0.0, 1.0);
     var gloss = 0.16;
-    final Albedo albedo;
+    Albedo? albedo;
+    Color? color;
+    var bands = 1;
     switch (b.part) {
       case Part.head:
         final up = l2 < 1e-9 ? const Vec3(0, 1, 0) : ab.normalized;
@@ -64,40 +66,57 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
         gloss = 0.28;
       case Part.hand:
         // Kaleci eldiveni: avuç (topa bakan yüz) beyaz, sırtı turuncu.
-        albedo = look.keeper
-            ? (n, p) => n.z < -0.25 ? const Color(0xFFF4F4F4) : const Color(0xFFFF7A1A)
-            : solid(look.skin);
+        if (look.keeper) {
+          albedo = (n, p) => n.z < -0.25 ? const Color(0xFFF4F4F4) : const Color(0xFFFF7A1A);
+        } else {
+          color = look.skin;
+        }
         gloss = 0.25;
       case Part.foot:
         albedo = (n, p) => n.y < -0.35 ? const Color(0xFFDDDDDD) : look.boots;
         gloss = 0.75;
       case Part.torso:
-        final isMain = mainTorso;
-        mainTorso = false;
-        final side = shade(kit.shirt, -0.12);
-        albedo = (n, p) {
-          // V yaka (önde, üstte) ve yanlarda koyu panel.
-          if (isMain && along(p) > 0.95 && n.z < -0.35 && n.x.abs() < 0.22 && n.y > 0.1) return trim;
-          if (n.x.abs() > 0.86) return side;
-          return kit.shirt;
-        };
+        if (mainTorso) {
+          mainTorso = false;
+          final side = shade(kit.shirt, -0.12);
+          albedo = (n, p) {
+            // V yaka (önde, üstte) ve yanlarda koyu panel.
+            if (along(p) > 0.95 && n.z < -0.35 && n.x.abs() < 0.22 && n.y > 0.1) return trim;
+            if (n.x.abs() > 0.86) return side;
+            return kit.shirt;
+          };
+        } else {
+          color = kit.shirt;
+        }
       case Part.upperArm:
-        albedo = (n, p) => !look.keeper && along(p) > 0.82 ? trim : kit.shirt;
+        if (look.keeper) {
+          color = kit.shirt;
+        } else {
+          albedo = (n, p) => along(p) > 0.82 ? trim : kit.shirt;
+          bands = 4;
+        }
       case Part.forearm:
-        albedo = look.keeper
-            ? (n, p) => along(p) > 0.86 ? const Color(0xFFF4F4F4) : kit.shirt
-            : solid(look.skin);
-        gloss = look.keeper ? 0.16 : 0.24;
+        if (look.keeper) {
+          albedo = (n, p) => along(p) > 0.86 ? const Color(0xFFF4F4F4) : kit.shirt;
+          bands = 4;
+        } else {
+          color = look.skin;
+          gloss = 0.24;
+        }
       case Part.thigh:
         // Leğen kemiği (şort) ile uyluklar: şort uyluğun üst yarısında biter.
-        final isLeg = (b.b - b.a).y.abs() > 0.1 || (b.b - b.a).length > 0.25;
-        albedo = (n, p) {
-          if (!isLeg) return kit.shorts;
-          final t = along(p);
-          if (t < 0.5) return kit.shorts;
-          if (t < 0.55) return trim;
-          return look.skin;
-        };
+        final isLeg = ab.y.abs() > 0.1 || ab.length > 0.25;
+        if (isLeg) {
+          albedo = (n, p) {
+            final t = along(p);
+            if (t < 0.5) return kit.shorts;
+            if (t < 0.55) return trim;
+            return look.skin;
+          };
+          bands = 7;
+        } else {
+          color = kit.shorts;
+        }
       case Part.shin:
         albedo = (n, p) {
           final t = along(p);
@@ -105,13 +124,15 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
           if (t > 0.9) return look.boots; // bilek: krampon yakası
           return kit.socks;
         };
+        bands = 6;
       case Part.neck:
-        albedo = solid(look.skin);
+        color = look.skin;
         gloss = 0.24;
       default:
-        albedo = solid(kit.shirt);
+        color = kit.shirt;
     }
-    r.capsule(b.a, b.b, b.r, albedo, rb: b.rb, flat: b.flat, gloss: gloss);
+    r.capsule(b.a, b.b, b.r, albedo,
+        color: color, rb: b.rb, flat: b.flat, gloss: gloss, bands: bands);
   }
 }
 
@@ -154,9 +175,9 @@ void drawGiraffe(Renderer3D r, List<Bone> bones, Kit kit) {
         // Gövdede takım formasından bir kuşak, gerisi benekli post.
         final mid = b.a.lerp(b.b, 0.5);
         r.capsule(b.a, b.b, b.r, (n, p) => (p.x - mid.x).abs() < 0.2 ? kit.shirt : spotted(n, p),
-            gloss: 0.15);
+            gloss: 0.15, bands: 8);
       case Part.horn:
-        r.capsule(b.a, b.b, b.r, solid(const Color(0xFF3A2414)));
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF3A2414));
       case Part.head:
         r.capsule(b.a, b.b, b.r, (n, p) {
           // Troll yüz: büyük gözler, burnun ucu koyu.
@@ -167,7 +188,7 @@ void drawGiraffe(Renderer3D r, List<Bone> bones, Kit kit) {
           return spotted(n, p);
         }, gloss: 0.2);
       default:
-        r.capsule(b.a, b.b, b.r, spotted, gloss: 0.15);
+        r.capsule(b.a, b.b, b.r, spotted, gloss: 0.15, bands: 6);
     }
   }
 }
@@ -200,7 +221,7 @@ void drawBall(Renderer3D r, Vec3 pos, double spinAngle, double rollAngle, {bool 
 /// Direkler ve üst direk: parlak beyaz boru.
 void drawPosts(Renderer3D r, List<Bone> posts) {
   for (final p in posts) {
-    r.capsule(p.a, p.b, p.r, solid(const Color(0xFFF4F6F8)), gloss: 0.9);
+    r.capsule(p.a, p.b, p.r, null, color: const Color(0xFFF4F6F8), gloss: 0.9);
   }
 }
 

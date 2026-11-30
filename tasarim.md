@@ -53,7 +53,7 @@ Renkli, canlı bir stadyumda, parmağınla topun izleyeceği eğriyi çizersin. 
 - Flutter içinde, Canvas'ın üçgen çizimiyle (`drawVertices`) çalışan küçük bir 3B çizici: kapsül ve küre ağları, güneş + gökyüzü/zemin ortam ışığı, parlama, kenar ışığı, arkaya bakan yüzleri atma, parça parça derinlik sıralaması. Tek çağrıda çizilir.
 - Güneşin yere düşürdüğü gerçek gölgeler (her kemiğin gölgesi güneş yönünde yere izdüşer).
 - Çim: kodla üretilen çim dokusu, perspektifle yere döşenir; biçme şeritleri ve uzakta hafif pus.
-- Telefonda kare başı süre: hata ayıklama modunda ~6 ms (60 FPS için 16 ms yeterli).
+- Hız: köşe başına nesne oluşturulmaz (düz sayı dizileri), ekrandaki boyuta göre ayrıntı (küçük parçaya az üçgen), renk değişmeyen parçalarda ara halka yok, şekiller parça parça sıralanır, bütün gölgeler tek yolda tek bulanıklıkla çizilir. Sahne ~5.000 üçgen, kare başı ~2 ms (hata ayıklama modunda bile; 60 FPS için 16 ms yeterli). Önizleme her zaman `--release` ile açılır; hata ayıklama derlemesi web'de 5–10 kat yavaştır.
 - **Modeller (v0.3.1):** Uzuvlar incelir (omuzdan bileğe, uyluktan bileğe), gövde belde ince göğüste geniş ve önden arkaya yassıdır; baş hafif yumurta biçimli, burun ve kulaklar var. Forma ayrıntıları: V yaka, kol ve çorap şeritleri, şort kenarı, yan paneller, renkli kramponlar. Saç modelleri: kısa, kıvırcık, uzun, kazınmış, kel. Barajdaki her oyuncunun boyu biraz farklı (1,79–1,91 m). Çarpışma da aynı incelen ve yassı şekilleri kullanır.
 
 ## 4. Derinlik (4.2 "asgari işlev" reddine karşı)

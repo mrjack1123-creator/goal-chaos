@@ -259,16 +259,16 @@ class PitchView extends PositionComponent
     final r3 = Renderer3D(cam);
 
     // 1) Güneşin yere düşürdüğü gölgeler (hepsi tek yolda: üst üste binince koyulaşmaz).
-    canvas.saveLayer(null, Paint()..color = const Color(0x66000000));
-    final ink = Paint()
-      ..color = const Color(0xFF0B2A0B)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6);
+    // Hepsi aynı yönde dolanan çokgenler: tek yolda birleşir, tek bulanıklıkla çizilir.
+    final shadow = Path();
     for (final b in [...w.posts, ...w.keeper.body.bones, for (final p in w.wall) ...p.bones]) {
       if (b.cosmetic) continue;
-      canvas.drawPath(r3.shadowOf(b.a, b.b, b.r), ink);
+      r3.addShadow(shadow, b.a, b.b, b.r, b.rb);
     }
-    canvas.drawPath(r3.shadowOf(w.ball.pos, w.ball.pos, BallPhysics.radius), ink);
-    canvas.restore();
+    r3.addShadow(shadow, w.ball.pos, w.ball.pos, BallPhysics.radius);
+    canvas.drawPath(shadow, Paint()
+      ..color = const Color(0x5C0B2A0B)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6));
 
     // 2) File ve iz.
     _drawNet(canvas, pr);

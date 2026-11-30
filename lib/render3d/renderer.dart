@@ -7,7 +7,7 @@ import '../physics/vec3.dart';
 
 /// Sahnenin ışığı: güneş + gökyüzü/zemin ortam ışığı.
 class Lighting {
-  /// Güneşe doğru birim yön (kameranın arkasından, sol üstten).
+  /// Güneşe doğru birim yön (soldan, biraz arkadan).
   final Vec3 sun;
   final Color sunColor;
   final Color skyAmbient;
@@ -25,212 +25,307 @@ class Lighting {
   Vec3 get sunDir => sun.normalized;
 }
 
-/// Bir yüzeyin rengi: düz renk ya da noktaya/yöne göre değişen desen.
+/// Bir yüzeyin rengi: noktaya/yöne göre değişen desen.
+/// Tek renkli yüzeylerde bunun yerine `color` verilir (çok daha hızlı).
 typedef Albedo = Color Function(Vec3 normal, Vec3 position);
 
 /// Canvas üzerinde çalışan küçük bir 3B çizici.
 ///
 /// Kapsül ve küreleri üçgen ağına çevirir, her köşeyi güneş + ortam ışığı +
-/// parlama + kenar ışığıyla aydınlatır, arkaya bakan yüzleri atar, üçgenleri
-/// uzaktan yakına sıralar ve tek bir `drawVertices` çağrısıyla çizer.
+/// parlama + kenar ışığıyla aydınlatır, arkaya bakan yüzleri atar. Her şekil
+/// (dışbükey olduğu için) kendi içinde sıralama istemez; şekiller merkez
+/// derinliğine göre sıralanır ve hepsi tek bir `drawVertices` çağrısıyla çizilir.
+///
+/// Hız için köşe başına nesne oluşturulmaz: hesaplar düz sayı dizilerinde yapılır.
 class Renderer3D {
   final Camera cam;
   final Lighting light;
 
-  final List<_Tri> _tris = [];
   final List<_Batch> _batches = [];
 
-  Renderer3D(this.cam, {this.light = const Lighting()});
+  // Işık (önceden hesaplanmış).
+  late final double _lx, _ly, _lz;
+  late final double _skR, _skG, _skB, _gnR, _gnG, _gnB, _suR, _suG, _suB;
 
-  late final Vec3 _l = light.sunDir;
+  // Kamera.
+  late final double _cx = cam.pos.x, _cy = cam.pos.y, _cz = cam.pos.z;
+  late final double _sin = cam.sinYaw, _cos = cam.cosYaw, _f = cam.focal;
+  late final double _w2 = cam.width / 2, _py = cam.principalY;
+
+  // Köşe tamponları (yeniden kullanılır).
+  var _cap = 0;
+  var _wx = Float64List(0), _wy = Float64List(0), _wz = Float64List(0);
+  var _nx = Float64List(0), _ny = Float64List(0), _nz = Float64List(0);
+  var _sx = Float64List(0), _sy = Float64List(0), _dz = Float64List(0);
+  var _col = Int32List(0);
+
+  Renderer3D(this.cam, {this.light = const Lighting()}) {
+    final l = light.sunDir;
+    _lx = l.x;
+    _ly = l.y;
+    _lz = l.z;
+    _skR = light.skyAmbient.r;
+    _skG = light.skyAmbient.g;
+    _skB = light.skyAmbient.b;
+    _gnR = light.groundAmbient.r;
+    _gnG = light.groundAmbient.g;
+    _gnB = light.groundAmbient.b;
+    _suR = light.sunColor.r;
+    _suG = light.sunColor.g;
+    _suB = light.sunColor.b;
+  }
+
+  void _ensure(int n) {
+    if (n <= _cap) return;
+    _cap = math.max(n, _cap * 2);
+    _wx = Float64List(_cap);
+    _wy = Float64List(_cap);
+    _wz = Float64List(_cap);
+    _nx = Float64List(_cap);
+    _ny = Float64List(_cap);
+    _nz = Float64List(_cap);
+    _sx = Float64List(_cap);
+    _sy = Float64List(_cap);
+    _dz = Float64List(_cap);
+    _col = Int32List(_cap);
+  }
+
+  double _ppm(double x, double y, double z) {
+    final d = (x - _cx) * _sin + (z - _cz) * _cos;
+    return _f / (d < 0.3 ? 0.3 : d);
+  }
+
+  static final Map<int, (Float64List, Float64List)> _trig = {};
+  static (Float64List, Float64List) _circle(int seg) => _trig.putIfAbsent(seg, () {
+        final c = Float64List(seg), s = Float64List(seg);
+        for (var j = 0; j < seg; j++) {
+          final t = j / seg * 2 * math.pi;
+          c[j] = math.cos(t);
+          s[j] = math.sin(t);
+        }
+        return (c, s);
+      });
 
   // ---------- Şekiller ----------
 
-  /// Kapsül (a == b ise küre). [gloss] parlaklık (0 mat … 1 parlak).
-  /// [rb]: b ucundaki yarıçap (incelen uzuv). [flat]: önden arkaya basıklık (dünya z).
-  void capsule(Vec3 a, Vec3 b, double r, Albedo albedo,
-      {double gloss = 0.3, double? rb, double flat = 1}) {
+  /// Kapsül (a == b ise küre). [rb]: b ucundaki yarıçap (incelen uzuv).
+  /// [flat]: önden arkaya basıklık (dünya z). [bands]: boyunca renk değişiyorsa
+  /// (şort, çorap bandı) kaç ara halka gerektiği.
+  void capsule(Vec3 a, Vec3 b, double r, Albedo? albedo,
+      {Color? color, double gloss = 0.3, double? rb, double flat = 1, int bands = 1}) {
     final r2 = rb ?? r;
-    final mid = a.lerp(b, 0.5);
-    final px = math.max(r, r2) * cam.pixelsPerMeter(mid);
-    if (px < 0.6) return;
-    final seg = px < 3 ? 6 : (px < 8 ? 12 : (px < 20 ? 16 : 22));
-    final lat = px < 3 ? 2 : (px < 10 ? 4 : 6);
+    final mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, mz = (a.z + b.z) / 2;
+    final px = math.max(r, r2) * _ppm(mx, my, mz);
+    if (px < 0.5) return;
+    // Ekrandaki boyuta göre ayrıntı: küçük parçaya az üçgen.
+    final seg = px < 2.5 ? 5 : (px < 5 ? 7 : (px < 10 ? 9 : (px < 20 ? 12 : 16)));
+    final lat = px < 4 ? 1 : (px < 8 ? 2 : 3);
 
-    var axis = b - a;
-    final len = axis.length;
-    axis = len < 1e-9 ? const Vec3(0, 1, 0) : axis * (1 / len);
-    final ref = axis.y.abs() < 0.9 ? const Vec3(0, 1, 0) : const Vec3(1, 0, 0);
-    final p = axis.cross(ref).normalized;
-    final q = axis.cross(p);
+    var ax = b.x - a.x, ay = b.y - a.y, az = b.z - a.z;
+    final len = math.sqrt(ax * ax + ay * ay + az * az);
+    if (len < 1e-9) {
+      ax = 0;
+      ay = 1;
+      az = 0;
+    } else {
+      ax /= len;
+      ay /= len;
+      az /= len;
+    }
+    // Eksene dik iki birim vektör: p = axis × ref, q = axis × p.
+    final rx = ay.abs() < 0.9 ? 0.0 : 1.0, ry = ay.abs() < 0.9 ? 1.0 : 0.0;
+    var pxv = ay * 0 - az * ry, pyv = az * rx - ax * 0, pzv = ax * ry - ay * rx;
+    final pl = math.sqrt(pxv * pxv + pyv * pyv + pzv * pzv);
+    pxv /= pl;
+    pyv /= pl;
+    pzv /= pl;
+    final qx = ay * pzv - az * pyv, qy = az * pxv - ax * pzv, qz = ax * pyv - ay * pxv;
 
-    // Halkalar: a ucundaki yarım küre (aşağıdan), silindir, b ucundaki yarım küre.
-    // Konik kısmın eğimi: normaller uca doğru biraz eğilir.
+    final along = len < 1e-9 ? 0 : (bands <= 1 ? 0 : bands - 1);
+    final rings = (lat + 1) * 2 + along;
+    _ensure(rings * seg);
+    final (cs, sn) = _circle(seg);
     final slope = len < 1e-6 ? 0.0 : math.atan((r - r2) / len);
-    final rings = <(Vec3 center, double elev, double rad)>[];
-    for (var i = 0; i <= lat; i++) {
-      rings.add((a, -math.pi / 2 + (math.pi / 2 + slope) * i / lat, r));
-    }
-    // Silindir boyunca ara halkalar: renk geçişleri (şort, benek) keskin kalsın.
-    final lenPx = len * cam.pixelsPerMeter(mid);
-    final along = (lenPx / 5).clamp(1, 14).round();
-    for (var i = 1; i < along; i++) {
-      rings.add((a.lerp(b, i / along), slope, r + (r2 - r) * i / along));
-    }
-    for (var i = 0; i <= lat; i++) {
-      rings.add((b, slope + (math.pi / 2 - slope) * i / lat, r2));
-    }
 
-    final pos = <List<Vec3>>[], nor = <List<Vec3>>[];
-    for (final (center, elev, rad) in rings) {
+    var k = 0;
+    void ring(double ccx, double ccy, double ccz, double elev, double rad, bool cap) {
       final ce = math.cos(elev), se = math.sin(elev);
-      final rp = <Vec3>[], rn = <Vec3>[];
       for (var j = 0; j < seg; j++) {
-        final t = j / seg * 2 * math.pi;
-        final n = (p * (math.cos(t) * ce)) + (q * (math.sin(t) * ce)) + (axis * se);
-        // Konik kısımda halka yarıçapı düz kalır, normal eğilir.
-        final radial = (p * math.cos(t)) + (q * math.sin(t));
-        final off = center == a || center == b ? n * rad : radial * rad;
-        var v = center + off;
-        var nn = n;
+        final rcx = pxv * cs[j] + qx * sn[j];
+        final rcy = pyv * cs[j] + qy * sn[j];
+        final rcz = pzv * cs[j] + qz * sn[j];
+        var nx = rcx * ce + ax * se, ny = rcy * ce + ay * se, nz = rcz * ce + az * se;
+        // Uçlarda küre yüzeyi; gövdede halka yarıçapı düz, normal eğik (konik).
+        final vx = ccx + (cap ? nx : rcx) * rad;
+        final vy = ccy + (cap ? ny : rcy) * rad;
+        var vz = ccz + (cap ? nz : rcz) * rad;
         if (flat != 1) {
-          v = Vec3(v.x, v.y, center.z + (v.z - center.z) * flat);
-          nn = Vec3(n.x, n.y, n.z / flat).normalized;
+          vz = ccz + (vz - ccz) * flat;
+          nz /= flat;
+          final l = math.sqrt(nx * nx + ny * ny + nz * nz);
+          nx /= l;
+          ny /= l;
+          nz /= l;
         }
-        rn.add(nn);
-        rp.add(v);
+        _wx[k] = vx;
+        _wy[k] = vy;
+        _wz[k] = vz;
+        _nx[k] = nx;
+        _ny[k] = ny;
+        _nz[k] = nz;
+        k++;
       }
-      pos.add(rp);
-      nor.add(rn);
     }
-    _grid(pos, nor, albedo, gloss);
-    _endBatch(mid, math.max(r, r2));
+
+    for (var i = 0; i <= lat; i++) {
+      ring(a.x, a.y, a.z, -math.pi / 2 + (math.pi / 2 + slope) * i / lat, r, true);
+    }
+    for (var i = 1; i <= along; i++) {
+      final t = i / (along + 1);
+      ring(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, slope,
+          r + (r2 - r) * t, false);
+    }
+    for (var i = 0; i <= lat; i++) {
+      ring(b.x, b.y, b.z, slope + (math.pi / 2 - slope) * i / lat, r2, true);
+    }
+    _emit(k ~/ seg, seg, albedo, color, gloss, mx, my, mz, math.max(r, r2));
   }
 
-  /// Bir şeklin üçgenlerini tek parça olarak sakla: şekiller kendi aralarında
-  /// merkez derinliğine göre sıralanır (iç içe geçen parçalarda titreşme olmaz).
-  void _endBatch(Vec3 center, double r) {
-    if (_tris.isEmpty) return;
-    final z = cam.toCamera(center).z - r * 0.5;
-    _batches.add(_Batch(List.of(_tris), z));
-    _tris.clear();
-  }
-
-  /// Küre; [orient] desenin dönüşü için normali yerelden dünyaya çevirir.
-  void sphere(Vec3 c, double r, Albedo albedo, {double gloss = 0.5, int? segments}) {
-    final px = r * cam.pixelsPerMeter(c);
-    if (px < 0.6) return;
-    final seg = segments ?? (px < 4 ? 8 : (px < 12 ? 14 : 20));
+  /// Küre (desenli top gibi).
+  void sphere(Vec3 c, double r, Albedo? albedo, {Color? color, double gloss = 0.5, int? segments}) {
+    final px = r * _ppm(c.x, c.y, c.z);
+    if (px < 0.5) return;
+    final seg = segments ?? (px < 4 ? 7 : (px < 12 ? 12 : 16));
     final lat = seg ~/ 2;
-    final pos = <List<Vec3>>[], nor = <List<Vec3>>[];
+    _ensure((lat + 1) * seg);
+    final (cs, sn) = _circle(seg);
+    var k = 0;
     for (var i = 0; i <= lat; i++) {
       final elev = -math.pi / 2 + math.pi * i / lat;
       final ce = math.cos(elev), se = math.sin(elev);
-      final rp = <Vec3>[], rn = <Vec3>[];
       for (var j = 0; j < seg; j++) {
-        final t = j / seg * 2 * math.pi;
-        final n = Vec3(math.cos(t) * ce, se, math.sin(t) * ce);
-        rn.add(n);
-        rp.add(c + n * r);
+        final nx = cs[j] * ce, ny = se, nz = sn[j] * ce;
+        _wx[k] = c.x + nx * r;
+        _wy[k] = c.y + ny * r;
+        _wz[k] = c.z + nz * r;
+        _nx[k] = nx;
+        _ny[k] = ny;
+        _nz[k] = nz;
+        k++;
       }
-      pos.add(rp);
-      nor.add(rn);
     }
-    _grid(pos, nor, albedo, gloss);
-    _endBatch(c, r);
+    _emit(lat + 1, seg, albedo, color, gloss, c.x, c.y, c.z, r);
   }
 
-  /// Halka ızgarasını üçgenlere böler.
-  void _grid(List<List<Vec3>> pos, List<List<Vec3>> nor, Albedo albedo, double gloss) {
-    final rows = pos.length, seg = pos[0].length;
-    // Köşeleri bir kez aydınlat ve izdüşür.
-    final screen = <List<Offset?>>[], col = <List<int>>[], depth = <List<double>>[];
-    for (var i = 0; i < rows; i++) {
-      final s = <Offset?>[], cc = <int>[], dd = <double>[];
-      for (var j = 0; j < seg; j++) {
-        final cp = cam.toCamera(pos[i][j]);
-        if (cp.z < 0.3) {
-          s.add(null);
-        } else {
-          s.add(cam.projectCamera(cp));
-        }
-        dd.add(cp.z);
-        cc.add(_shade(nor[i][j], pos[i][j], albedo(nor[i][j], pos[i][j]), gloss));
+  /// Köşeleri aydınlat, izdüşür; görünen dörtgenleri bir parça olarak sakla.
+  void _emit(int rows, int seg, Albedo? albedo, Color? color, double gloss, double mx, double my,
+      double mz, double r) {
+    final n = rows * seg;
+    final shin = 10 + 50 * gloss, specK = gloss * light.specular;
+    final cr = color?.r ?? 0, cg = color?.g ?? 0, cb = color?.b ?? 0;
+    for (var i = 0; i < n; i++) {
+      final x = _wx[i], y = _wy[i], z = _wz[i];
+      final dx = x - _cx, dy = y - _cy, dzw = z - _cz;
+      final camX = dx * _cos - dzw * _sin;
+      final camZ = dx * _sin + dzw * _cos;
+      _dz[i] = camZ;
+      if (camZ >= 0.3) {
+        _sx[i] = _w2 + _f * camX / camZ;
+        _sy[i] = _py - _f * dy / camZ;
       }
-      screen.add(s);
-      col.add(cc);
-      depth.add(dd);
+      final nx = _nx[i], ny = _ny[i], nz = _nz[i];
+      double ar, ag, ab;
+      if (albedo == null) {
+        ar = cr;
+        ag = cg;
+        ab = cb;
+      } else {
+        final c = albedo(Vec3(nx, ny, nz), Vec3(x, y, z));
+        ar = c.r;
+        ag = c.g;
+        ab = c.b;
+      }
+      // Işık: ortam (gök/zemin) + güneş + parlama + kenar ışığı + yere yakın kararma.
+      final hemi = ny * 0.5 + 0.5;
+      final ao = 0.72 + 0.28 * (y / 0.45).clamp(0.0, 1.0);
+      final diff = math.max(0.0, nx * _lx + ny * _ly + nz * _lz);
+      var vx = -dx, vy = -dy, vz = -dzw;
+      final vl = math.sqrt(vx * vx + vy * vy + vz * vz);
+      vx /= vl;
+      vy /= vl;
+      vz /= vl;
+      var hx = _lx + vx, hy = _ly + vy, hz = _lz + vz;
+      final hl = math.sqrt(hx * hx + hy * hy + hz * hz);
+      final nh = math.max(0.0, (nx * hx + ny * hy + nz * hz) / hl);
+      final spec = specK * math.pow(nh, shin);
+      final edge = 1 - math.max(0.0, nx * vx + ny * vy + nz * vz);
+      final rim = edge * edge * edge * 0.25;
+      int ch(double a, double sk, double gn, double su) {
+        final amb = (gn + (sk - gn) * hemi) * 0.55 * ao;
+        final v = a * (amb + su * diff) + spec + rim * sk;
+        return (v < 0 ? 0 : (v > 1 ? 1 : v) * 255).round();
+      }
+
+      _col[i] = 0xFF000000 |
+          (ch(ar, _skR, _gnR, _suR) << 16) |
+          (ch(ag, _skG, _gnG, _suG) << 8) |
+          ch(ab, _skB, _gnB, _suB);
     }
-    final camPos = cam.pos;
+
+    // Görünen dörtgenler → üçgenler.
+    final maxTris = (rows - 1) * seg * 2;
+    final pos = Float32List(maxTris * 6);
+    final col = Int32List(maxTris * 3);
+    var t = 0;
+    void tri(int i0, int i1, int i2) {
+      pos[t * 6] = _sx[i0];
+      pos[t * 6 + 1] = _sy[i0];
+      pos[t * 6 + 2] = _sx[i1];
+      pos[t * 6 + 3] = _sy[i1];
+      pos[t * 6 + 4] = _sx[i2];
+      pos[t * 6 + 5] = _sy[i2];
+      col[t * 3] = _col[i0];
+      col[t * 3 + 1] = _col[i1];
+      col[t * 3 + 2] = _col[i2];
+      t++;
+    }
+
     for (var i = 0; i < rows - 1; i++) {
       for (var j = 0; j < seg; j++) {
-        final j2 = (j + 1) % seg;
-        // Arkaya bakan dörtgeni at.
-        final n = nor[i][j] + nor[i + 1][j2];
-        final toCam = camPos - pos[i][j];
-        if (n.dot(toCam) < 0) continue;
-        _quad(screen, col, depth, i, j, i + 1, j2);
+        final a = i * seg + j, b = i * seg + (j + 1) % seg;
+        final c = (i + 1) * seg + (j + 1) % seg, d = (i + 1) * seg + j;
+        if (_dz[a] < 0.3 || _dz[b] < 0.3 || _dz[c] < 0.3 || _dz[d] < 0.3) continue;
+        // Arkaya bakan dörtgeni at (iki köşe normalinin toplamı kameradan uzaksa).
+        final snx = _nx[a] + _nx[c], sny = _ny[a] + _ny[c], snz = _nz[a] + _nz[c];
+        if (snx * (_cx - _wx[a]) + sny * (_cy - _wy[a]) + snz * (_cz - _wz[a]) < 0) continue;
+        tri(a, b, c);
+        tri(a, c, d);
       }
     }
-  }
-
-  void _quad(List<List<Offset?>> s, List<List<int>> c, List<List<double>> d, int i0, int j0,
-      int i1, int j1) {
-    final a = s[i0][j0], b = s[i0][j1], cc = s[i1][j1], dd = s[i1][j0];
-    if (a == null || b == null || cc == null || dd == null) return;
-    final z = (d[i0][j0] + d[i0][j1] + d[i1][j1] + d[i1][j0]) / 4;
-    _tris.add(_Tri(a, b, cc, c[i0][j0], c[i0][j1], c[i1][j1], z));
-    _tris.add(_Tri(a, cc, dd, c[i0][j0], c[i1][j1], c[i1][j0], z));
-  }
-
-  /// Köşe rengi: ortam (gökyüzü/zemin) + güneş + parlama + kenar ışığı.
-  int _shade(Vec3 n, Vec3 p, Color albedo, double gloss) {
-    final hemi = (n.y * 0.5 + 0.5);
-    final sky = light.skyAmbient, gnd = light.groundAmbient, sun = light.sunColor;
-    double amb(double s, double g) => (g + (s - g) * hemi) * 0.55;
-    final diff = math.max(0.0, n.dot(_l)) * 1.0;
-    // Yere yakın yüzeyler biraz kararır (yumuşak ortam gölgesi).
-    final ao = 0.72 + 0.28 * (p.y / 0.45).clamp(0.0, 1.0);
-    final view = (cam.pos - p).normalized;
-    final half = (_l + view).normalized;
-    final spec = gloss * light.specular * math.pow(math.max(0.0, n.dot(half)), 10 + 50 * gloss);
-    final rim = math.pow(1 - math.max(0.0, n.dot(view)), 3) * 0.25;
-
-    double ch(double a, double s, double g, double sc) =>
-        (a * (amb(s, g) * ao + sc * diff) + spec + rim * s).clamp(0.0, 1.0);
-    final r = ch(albedo.r, sky.r, gnd.r, sun.r);
-    final g = ch(albedo.g, sky.g, gnd.g, sun.g);
-    final b = ch(albedo.b, sky.b, gnd.b, sun.b);
-    return (0xFF << 24) | ((r * 255).round() << 16) | ((g * 255).round() << 8) | (b * 255).round();
+    if (t == 0) return;
+    final depth = (mx - _cx) * _sin + (mz - _cz) * _cos - r * 0.5;
+    _batches.add(_Batch(pos, col, t, depth));
   }
 
   // ---------- Çizim ----------
 
-  /// Biriken bütün üçgenleri uzaktan yakına çizer ve listeyi boşaltır.
+  /// Çizilmeyi bekleyen üçgen sayısı (ölçüm için).
+  int get pendingTriangles => _batches.fold(0, (s, b) => s + b.count);
+
+  /// Biriken bütün şekilleri uzaktan yakına tek çağrıda çizer.
   void flush(Canvas canvas) {
     if (_batches.isEmpty) return;
     _batches.sort((a, b) => b.z.compareTo(a.z));
-    final all = <_Tri>[];
+    final total = pendingTriangles;
+    final positions = Float32List(total * 6);
+    final colors = Int32List(total * 3);
+    var t = 0;
     for (final bt in _batches) {
-      bt.tris.sort((a, b) => b.z.compareTo(a.z));
-      all.addAll(bt.tris);
+      positions.setRange(t * 6, (t + bt.count) * 6, bt.pos);
+      colors.setRange(t * 3, (t + bt.count) * 3, bt.col);
+      t += bt.count;
     }
     _batches.clear();
-    final n = all.length;
-    final positions = Float32List(n * 6);
-    final colors = Int32List(n * 3);
-    for (var i = 0; i < n; i++) {
-      final t = all[i];
-      positions[i * 6] = t.a.dx;
-      positions[i * 6 + 1] = t.a.dy;
-      positions[i * 6 + 2] = t.b.dx;
-      positions[i * 6 + 3] = t.b.dy;
-      positions[i * 6 + 4] = t.c.dx;
-      positions[i * 6 + 5] = t.c.dy;
-      colors[i * 3] = t.ca;
-      colors[i * 3 + 1] = t.cb;
-      colors[i * 3 + 2] = t.cc;
-    }
     final v = Vertices.raw(VertexMode.triangles, positions, colors: colors);
     canvas.drawVertices(v, BlendMode.dst, Paint());
     v.dispose();
@@ -238,41 +333,52 @@ class Renderer3D {
 
   // ---------- Gölgeler ----------
 
-  /// Bir kapsülün yere düşen gölgesi (güneş yönünde). Her gölge ayrı bir yol;
-  /// hepsi tek katmanda çizilir, böylece üst üste binenler koyulaşmaz ve birbirini silmez.
-  Path shadowOf(Vec3 a, Vec3 b, double r) {
-    Vec3 ground(Vec3 p) => Vec3(p.x - _l.x * p.y / _l.y, 0.01, p.z - _l.z * p.y / _l.y);
-    final ga = ground(a), gb = ground(b);
-    // Yerdeki kapsül gölgesi tek bir dışbükey çokgen: gb çevresinde yarım daire,
-    // ga çevresinde öteki yarım daire.
-    var d = gb - ga;
-    d = d.length < 1e-4 ? const Vec3(1, 0, 0) : d.normalized;
-    final side = Vec3(-d.z, 0, d.x);
+  /// Bir kapsülün yere düşen gölgesini [path]'e ekler (güneş yönünde).
+  /// Her gölge aynı yönde dolanan dışbükey bir çokgendir; böylece hepsi tek
+  /// bir yolda birleşir, üst üste binenler koyulaşmaz ve tek bulanıklıkla çizilir.
+  void addShadow(Path path, Vec3 a, Vec3 b, double r, [double? rb]) {
+    final r2 = rb ?? r;
+    final gax = a.x - _lx * a.y / _ly, gaz = a.z - _lz * a.y / _ly;
+    final gbx = b.x - _lx * b.y / _ly, gbz = b.z - _lz * b.y / _ly;
+    var dx = gbx - gax, dz = gbz - gaz;
+    final dl = math.sqrt(dx * dx + dz * dz);
+    if (dl < 1e-4) {
+      dx = 1;
+      dz = 0;
+    } else {
+      dx /= dl;
+      dz /= dl;
+    }
+    final sx = -dz, sz = dx;
     final pts = <Offset>[];
-    for (var i = 0; i <= 8; i++) {
-      final t = -math.pi / 2 + math.pi * i / 8;
-      pts.add(cam.project(gb + (d * math.cos(t) + side * math.sin(t)) * r));
+    void arc(double cx, double cz, double rad, double from) {
+      for (var i = 0; i <= 5; i++) {
+        final t = from + math.pi * i / 5;
+        final x = cx + (dx * math.cos(t) + sx * math.sin(t)) * rad;
+        final z = cz + (dz * math.cos(t) + sz * math.sin(t)) * rad;
+        pts.add(cam.project(Vec3(x, 0.01, z)));
+      }
     }
-    for (var i = 0; i <= 8; i++) {
-      final t = math.pi / 2 + math.pi * i / 8;
-      pts.add(cam.project(ga + (d * math.cos(t) + side * math.sin(t)) * r));
+
+    arc(gbx, gbz, r2, -math.pi / 2);
+    arc(gax, gaz, r, math.pi / 2);
+    // Dolanma yönünü sabitle (işaretli alan > 0).
+    var area = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      final p = pts[i], q = pts[(i + 1) % pts.length];
+      area += p.dx * q.dy - q.dx * p.dy;
     }
-    return Path()..addPolygon(pts, true);
+    path.addPolygon(area >= 0 ? pts : pts.reversed.toList(), true);
   }
 }
 
 class _Batch {
-  final List<_Tri> tris;
+  final Float32List pos;
+  final Int32List col;
+  final int count;
   final double z;
-  _Batch(this.tris, this.z);
+  _Batch(this.pos, this.col, this.count, this.z);
 }
 
-class _Tri {
-  final Offset a, b, c;
-  final int ca, cb, cc;
-  final double z;
-  _Tri(this.a, this.b, this.c, this.ca, this.cb, this.cc, this.z);
-}
-
-/// Düz renkli yüzey.
+/// Düz renkli yüzey (desen fonksiyonu olarak; mümkünse `color:` kullanın).
 Albedo solid(Color c) => (_, _) => c;
