@@ -76,7 +76,8 @@ class Renderer3D {
   var _wx = Float64List(0), _wy = Float64List(0), _wz = Float64List(0);
   var _nx = Float64List(0), _ny = Float64List(0), _nz = Float64List(0);
   var _sx = Float64List(0), _sy = Float64List(0), _dz = Float64List(0);
-  var _sh = Float64List(0), _tv = Float64List(0);
+  var _sh = Float64List(0), _tv = Float64List(0), _tu = Float64List(0);
+  bool _soft = false;
   var _col = Int32List(0);
   var _hx = Float64List(0), _hy = Float64List(0);
   var _vc = Int32List(0);
@@ -136,6 +137,7 @@ class Renderer3D {
     _dz = Float64List(_cap);
     _sh = Float64List(_cap);
     _tv = Float64List(_cap);
+    _tu = Float64List(_cap);
     _col = Int32List(_cap);
     _hx = Float64List(_cap);
     _hy = Float64List(_cap);
@@ -444,7 +446,12 @@ class Renderer3D {
   /// Köşeleri aydınlat, izdüşür; görünen dörtgenleri bir parça olarak sakla.
   void _emit(int rows, int seg, Albedo? albedo, Color? color, double gloss, double mx, double my,
       double mz, double r, List<_Ink>? ink,
-      {Image? texture, double texU = 1, double texV = 1, double zBias = 0, bool vertexColored = false}) {
+      {Image? texture,
+      double texU = 1,
+      double texV = 1,
+      double zBias = 0,
+      bool vertexColored = false,
+      Int32List? meshTris}) {
     final n = rows * seg;
     final shin = 8 + 30 * gloss, specK = gloss * light.specular;
     // Dokulu yüzeyde renk dokudan gelir; köşe rengi yalnızca ışık (ve ton).
@@ -483,7 +490,9 @@ class Renderer3D {
       final hemi = ny * 0.5 + 0.5;
       final ao = 0.72 + 0.28 * (y / 0.45).clamp(0.0, 1.0);
       final lam = nx * _lx + ny * _ly + nz * _lz;
-      final diff = 0.5 * _ss(-0.05, 0.08, lam) + 0.5 * _ss(0.42, 0.55, lam);
+      final diff = _soft
+          ? 0.55 * _ss(-0.25, 0.3, lam) + 0.45 * _ss(0.25, 0.7, lam)
+          : 0.5 * _ss(-0.05, 0.08, lam) + 0.5 * _ss(0.42, 0.55, lam);
       var vx = -dx, vy = -dy, vz = -dzw;
       final vl = math.sqrt(vx * vx + vy * vy + vz * vz);
       vx /= vl;
@@ -541,7 +550,7 @@ class Renderer3D {
     }
 
     // Görünen dörtgenler → üçgenler.
-    final maxTris = (rows - 1) * seg * 2;
+    final maxTris = meshTris != null ? meshTris.length ~/ 3 : (rows - 1) * seg * 2;
     final hull = hullOn ? Float32List(maxTris * 6) : null;
     final pos = Float32List(maxTris * 6);
     final col = Int32List(maxTris * 3);
@@ -576,7 +585,41 @@ class Renderer3D {
       t++;
     }
 
-    for (var i = 0; i < rows - 1; i++) {
+    if (meshTris != null) {
+      // Tek parça ağ: görünen üçgenler kendi içinde uzaktan yakına sıralanır
+      // (kol gövdenin önündeyse doğru görünsün).
+      final vis = <int>[];
+      final dep = <double>[];
+      for (var q = 0; q < meshTris.length; q += 3) {
+        final a = meshTris[q], b = meshTris[q + 1], c = meshTris[q + 2];
+        if (_dz[a] < 0.3 || _dz[b] < 0.3 || _dz[c] < 0.3) continue;
+        // Ekranda dolanma yönüyle arka yüzü at.
+        final cross = (_sx[b] - _sx[a]) * (_sy[c] - _sy[a]) - (_sy[b] - _sy[a]) * (_sx[c] - _sx[a]);
+        if (cross >= 0) continue;
+        vis.add(q);
+        dep.add(_dz[a] + _dz[b] + _dz[c]);
+      }
+      final order = List<int>.generate(vis.length, (i) => i)..sort((x, y) => dep[y].compareTo(dep[x]));
+      for (final o in order) {
+        final q = vis[o];
+        final a = meshTris[q], b = meshTris[q + 1], c = meshTris[q + 2];
+        // Köşeleri farklı palet sütunlarındaki üçgen: hepsi ilk köşenin sütununu kullanır
+        // (aradaki sütunun rengi dikişte görünmesin).
+        final u = _tu[a];
+        if ((_tu[b] - u).abs() > 1 || (_tu[c] - u).abs() > 1) {
+          // Sütunlar arası dikiş üçgeni: düz, ilk köşenin rengi.
+          final v0 = _tv[b], v1 = _tv[c];
+          _tv[b] = _tv[a];
+          _tv[c] = _tv[a];
+          tri(a, b, c, u, u, u);
+          _tv[b] = v0;
+          _tv[c] = v1;
+        } else {
+          tri(a, b, c, u, _tu[b], _tu[c]);
+        }
+      }
+    }
+    for (var i = 0; meshTris == null && i < rows - 1; i++) {
       for (var j = 0; j < seg; j++) {
         final a = i * seg + j, b = i * seg + (j + 1) % seg;
         final c = (i + 1) * seg + (j + 1) % seg, d = (i + 1) * seg + j;
@@ -592,7 +635,42 @@ class Renderer3D {
     if (t == 0) return;
     final depth = (mx - _cx) * _sin + (mz - _cz) * _cos - r * 0.5 - zBias;
     final group = _group >= 0 ? _group : ++_groupSeq;
-    _batches.add(_Batch(pos, col, uv, texture, t, depth, null, group, hull));
+    _batches.add(_Batch(pos, col, uv, texture, t, depth, null, group, hull, crisp: meshTris != null));
+  }
+
+  /// Tek parça, derili (iskelete bağlı) ağ: köşe konumu, normal ve rengi verilir.
+  /// [palette] verilirse renk köşeden değil dokudan okunur ([uv]: köşe başına u,v piksel);
+  /// renk sınırları piksel keskinliğinde olur.
+  void mesh(Float64List pos, Float64List nrm, Int32List colors, Int32List tris,
+      {double gloss = 0.18, bool ink = true, double zBias = 0, Image? palette, Float64List? uv}) {
+    final n = pos.length ~/ 3;
+    if (n == 0) return;
+    _ensure(n);
+    var mx = 0.0, my = 0.0, mz = 0.0, minY = 1e9, maxY = -1e9;
+    for (var i = 0; i < n; i++) {
+      _wx[i] = pos[i * 3];
+      _wy[i] = pos[i * 3 + 1];
+      _wz[i] = pos[i * 3 + 2];
+      _nx[i] = nrm[i * 3];
+      _ny[i] = nrm[i * 3 + 1];
+      _nz[i] = nrm[i * 3 + 2];
+      _vc[i] = palette != null ? 0xFFFFFFFF : colors[i];
+      _sh[i] = 0;
+      _tu[i] = uv != null ? uv[i * 2] : 0;
+      _tv[i] = uv != null ? uv[i * 2 + 1] : 0;
+      mx += _wx[i];
+      my += _wy[i];
+      mz += _wz[i];
+      minY = math.min(minY, _wy[i]);
+      maxY = math.max(maxY, _wy[i]);
+    }
+    mx /= n;
+    my /= n;
+    mz /= n;
+    _soft = true;
+    _emit(n, 1, null, null, gloss, mx, my, mz, 0.3, ink ? const <_Ink>[] : null,
+        vertexColored: true, meshTris: tris, zBias: zBias, texture: palette);
+    _soft = false;
   }
 
   // ---------- Çizim ----------
@@ -655,7 +733,7 @@ class Renderer3D {
               Paint()
                 ..shader = ImageShader(b.texture!, TileMode.repeated, TileMode.repeated,
                     Float64List.fromList(const [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
-                    filterQuality: FilterQuality.medium));
+                    filterQuality: b.crisp ? FilterQuality.none : FilterQuality.medium));
           v.dispose();
           continue;
         }
@@ -718,7 +796,11 @@ class _Batch {
   final List<_Ink>? ink;
   final int group;
   final Float32List? hull;
-  _Batch(this.pos, this.col, this.uv, this.texture, this.count, this.z, this.ink, this.group, this.hull);
+
+  /// Palet dokusu: en yakın piksel (renk sınırları keskin).
+  final bool crisp;
+  _Batch(this.pos, this.col, this.uv, this.texture, this.count, this.z, this.ink, this.group, this.hull,
+      {this.crisp = false});
 }
 
 /// Ekranda iki daire ve aralarındaki şerit: kapsülün silüeti.
