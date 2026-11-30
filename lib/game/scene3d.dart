@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter/painting.dart' show HSVColor;
+
 import '../physics/ball.dart';
 import '../physics/body.dart';
 import '../physics/camera.dart';
@@ -41,6 +43,9 @@ class Look {
         hairStyle: const [HairStyle.short, HairStyle.curly, HairStyle.long, HairStyle.short, HairStyle.buzz, HairStyle.bald][(i * 2 + 1) % 6],
         boots: bootColors[(i * 3 + 2) % bootColors.length],
       );
+
+  static const kickerLook = Look(Kit.home, Color(0xFFC68642), Color(0xFF111111),
+      hairStyle: HairStyle.curly, boots: Color(0xFF9CFF3A));
 
   static const keeperLook = Look(Kit.keeper, Color(0xFFE0AC69), Color(0xFF231710),
       hairStyle: HairStyle.short, boots: Color(0xFF15161A), keeper: true);
@@ -270,8 +275,87 @@ void drawGiraffe(Renderer3D r, List<Bone> bones, Kit kit, {Image? hide}) {
   r.endGroup();
 }
 
-/// Top: bizim desenimiz (turuncu ve lacivert yuvarlak paneller, ince dikiş).
-void drawBall(Renderer3D r, Vec3 pos, double spinAngle, double rollAngle, {bool fire = false}) {
+/// Bir top tasarımı. Hepsi bizim; hiçbiri gerçek bir markanın topuna benzemez.
+class BallDesign {
+  final String name;
+
+  /// Topun yerel yüzey yönüne göre rengi.
+  final Color Function(Vec3 local) paint;
+  final double gloss;
+
+  /// Kaç golde açılır.
+  final int unlockGoals;
+  const BallDesign(this.name, this.paint, {this.gloss = 0.7, this.unlockGoals = 0});
+
+  static final List<BallDesign> all = [
+    BallDesign('Klasik', _classic, unlockGoals: 0),
+    BallDesign('Zebra', _zebra, unlockGoals: 2),
+    BallDesign('Ateş', _fire, unlockGoals: 5),
+    BallDesign('Yıldız', _star, gloss: 0.9, unlockGoals: 9),
+    BallDesign('Gökkuşağı', _rainbow, unlockGoals: 14),
+    BallDesign('Galaksi', _galaxy, gloss: 1, unlockGoals: 20),
+  ];
+}
+
+const _ballDirs = [
+  Vec3(1, 0, 0), Vec3(-1, 0, 0), Vec3(0, 1, 0), Vec3(0, -1, 0), Vec3(0, 0, 1), Vec3(0, 0, -1),
+];
+
+// Klasik: turuncu ve lacivert yuvarlak paneller, ince koyu dikiş.
+Color _classic(Vec3 l) {
+  for (var i = 0; i < _ballDirs.length; i++) {
+    final d = l.dot(_ballDirs[i]);
+    if (d > 0.86) return i.isEven ? const Color(0xFFFF6A00) : const Color(0xFF1E3A8A);
+    if (d > 0.82) return const Color(0xFF2A2A2A);
+  }
+  return const Color(0xFFF7F7F7);
+}
+
+// Zebra: eğik siyah-beyaz şeritler.
+Color _zebra(Vec3 l) =>
+    math.sin((l.y + l.x * 0.5) * 9) > 0.15 ? const Color(0xFF111111) : const Color(0xFFF7F7F7);
+
+// Ateş: kırmızıdan sarıya dönen sarmal alevler.
+Color _fire(Vec3 l) {
+  final a = math.atan2(l.z, l.x) + l.y * 4;
+  final v = (math.sin(a * 3) + 1) / 2;
+  return Color.lerp(const Color(0xFFD7191C), const Color(0xFFFFD23F), v)!;
+}
+
+// Yıldız: lacivert zeminde altın beş köşeli yıldızlar (altı yönde).
+Color _star(Vec3 l) {
+  for (final d in _ballDirs) {
+    final c = l.dot(d);
+    if (c < 0.7) continue;
+    // Yönün çevresinde açı → yıldız biçimi.
+    final ref = d.y.abs() > 0.9 ? const Vec3(1, 0, 0) : const Vec3(0, 1, 0);
+    final u = d.cross(ref).normalized, w = d.cross(u);
+    final ang = math.atan2(l.dot(w), l.dot(u));
+    final rad = math.sqrt(math.max(0, 1 - c * c));
+    final limit = 0.42 + 0.22 * math.cos(ang * 5);
+    if (rad < limit * 0.75) return const Color(0xFFFFC83D);
+  }
+  return const Color(0xFF1B2A6B);
+}
+
+// Gökkuşağı: çevresi boyunca renk tonu değişir.
+Color _rainbow(Vec3 l) {
+  final h = (math.atan2(l.z, l.x) / (2 * math.pi) + 0.5) * 360;
+  return HSVColor.fromAHSV(1, h, 0.75, 1).toColor();
+}
+
+// Galaksi: koyu mor zemin, rastgele parlayan yıldız noktaları.
+Color _galaxy(Vec3 l) {
+  final h = ((l.x * 7).floor() * 73856093) ^ ((l.y * 7).floor() * 19349663) ^ ((l.z * 7).floor() * 83492791);
+  if (h % 5 == 0 && (l.x * 7 - (l.x * 7).floor() - 0.5).abs() < 0.3) return const Color(0xFFFFFFFF);
+  final v = (math.sin(l.x * 5 + l.y * 3) + 1) / 2;
+  return Color.lerp(const Color(0xFF1A0B3D), const Color(0xFF5B21B6), v)!;
+}
+
+/// Top: seçili tasarımla, dönüşüyle birlikte çizilir.
+void drawBall(Renderer3D r, Vec3 pos, double spinAngle, double rollAngle,
+    {bool fire = false, BallDesign? design}) {
+  final d = design ?? BallDesign.all.first;
   final cs = math.cos(spinAngle), ss = math.sin(spinAngle);
   final cr = math.cos(rollAngle), sr = math.sin(rollAngle);
   // Dünya normalini topun yerel eksenine çevir (önce yuvarlanma, sonra falso dönüşü).
@@ -281,18 +365,10 @@ void drawBall(Renderer3D r, Vec3 pos, double spinAngle, double rollAngle, {bool 
     return Vec3(x1, y2, z2);
   }
 
-  const dirs = [
-    Vec3(1, 0, 0), Vec3(-1, 0, 0), Vec3(0, 1, 0), Vec3(0, -1, 0), Vec3(0, 0, 1), Vec3(0, 0, -1),
-  ];
   r.sphere(pos, BallPhysics.radius, (n, _) {
-    final l = local(n);
-    for (var i = 0; i < dirs.length; i++) {
-      final d = l.dot(dirs[i]);
-      if (d > 0.86) return i.isEven ? const Color(0xFFFF6A00) : const Color(0xFF1E3A8A);
-      if (d > 0.82) return const Color(0xFF2A2A2A);
-    }
-    return fire ? const Color(0xFFFFE6B0) : const Color(0xFFF7F7F7);
-  }, gloss: 0.8, segments: 18);
+    final c = d.paint(local(n));
+    return fire ? Color.lerp(c, const Color(0xFFFFB347), 0.35)! : c;
+  }, gloss: d.gloss, segments: 20);
 }
 
 /// Direkler ve üst direk: parlak beyaz boru.

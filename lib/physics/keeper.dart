@@ -18,20 +18,31 @@ class KeeperSkill {
   /// Elleri topa doğru ne kadar hızlı uzatır (m/sn).
   final double handSpeed;
 
+  /// Falsoyu ne kadar okur (0: hiç, 1: tamamen). Düşükse falsolu top kaleciyi şaşırtır.
+  final double read;
+
+  /// Bu hızdan (m/sn) yavaş gelen, iki ele birden ulaşan top tutulur; hızlısı çelinir.
+  final double catchSpeed;
+
   const KeeperSkill({
-    this.reaction = 0.32,
-    this.diveSpeed = 5.5,
+    this.reaction = 0.3,
+    this.diveSpeed = 5.6,
     this.maxDive = 1.7,
-    this.handSpeed = 7,
+    this.handSpeed = 9,
+    this.read = 0.3,
+    this.catchSpeed = 21,
   });
 }
 
 /// Kalecinin hareketi. Görünen vücut ile çarpışan vücut aynıdır:
 /// top yalnızca eldivene, kola, gövdeye ya da bacağa gerçekten değerse kurtarılır.
 ///
-/// Kaleci topun gideceği yeri DÜZ ÇİZGİYLE (yerçekimini bilerek ama falsoyu
-/// bilmeden) tahmin eder, uçuşun ortasında bir kez düzeltir. Son anda elleri
-/// topun gerçek yerine uzanır, ama vücudu yanlış yerdeyse yetişemez.
+/// - **Pozisyon:** Topla iki direk arasındaki açının ortasına (açıortay) durur,
+///   baraj varsa uzak direğe doğru biraz kayar.
+/// - **Tahmin:** Topun yolunu hava direnciyle hesaplar; falsoyu yalnızca [KeeperSkill.read]
+///   kadar okur. Uçuş sırasında iki kez yeniden tahmin eder.
+/// - **Eller:** Topun kaleci düzlemine geleceği yere uzanır; top iki ele birden
+///   yavaşça gelirse **tutar** ve göğsüne çeker, hızlıysa **çeler**.
 class Keeper {
   final KeeperSkill skill;
   final double homeX;
@@ -51,11 +62,14 @@ class Keeper {
   Vec3? _from, _to;
   double _rollFrom = 0, _rollTo = 0;
   double _planStart = 0, _planTime = 0.4;
-  bool _corrected = false;
+  int _plans = 0;
   bool _falling = false;
   double _side = 0;
 
-  /// Sevinç ya da gol sonrası duruş (yalnızca görsel; top ölünce).
+  /// Topu tuttu mu? (Tuttuysa top ellerindedir.)
+  bool holding = false;
+
+  /// Sevinç duruşu (yalnızca görsel; top ölünce).
   bool cheering = false;
 
   static const double standPelvis = 0.92;
@@ -69,6 +83,21 @@ class Keeper {
   double get roll => _roll;
   Vec3 get pelvis => _pelvis;
 
+  /// Tutulan topun yeri: iki elin ortası.
+  Vec3 get holdPoint => (body.bones[5].a + body.bones[8].a) * 0.5 + const Vec3(0, 0, -0.04);
+
+  /// Açıortay pozisyonu: topla iki direğin oluşturduğu açının ortası.
+  static double bisectorX(double ballX, double distance, double halfWidth, double keeperZ,
+      {bool wall = false}) {
+    final lx = -halfWidth - ballX, rx = halfWidth - ballX;
+    final ll = math.sqrt(lx * lx + distance * distance), rl = math.sqrt(rx * rx + distance * distance);
+    final dx = lx / ll + rx / rl, dz = distance / ll + distance / rl;
+    var x = ballX + dx * keeperZ / dz;
+    // Baraj yakın direği kapatır; kaleci uzak direğe doğru biraz kayar.
+    if (wall) x += (ballX <= 0 ? 1 : -1) * 0.35;
+    return x.clamp(-1.6, 1.6);
+  }
+
   /// Bekleyiş: parmak ucunda hafifçe yaylanır.
   void idle(double time, double dt) {
     if (diving) return;
@@ -78,13 +107,15 @@ class Keeper {
     _pose(time, dt);
   }
 
-  /// Uçuş sırasında bir adım.
-  void step(double time, double dt, BallState ball, {required bool ballLive}) {
-    if (time >= skill.reaction && ballLive) {
-      final needPlan = _to == null || (!_corrected && ball.pos.z > z * 0.6);
-      if (needPlan && ball.vel.z > 0.5 && ball.pos.z < z) {
-        if (_to != null) _corrected = true;
-        _plan(time, _predict(ball));
+  /// Uçuş sırasında bir adım. [ball] canlı top; [wind] rüzgâr (tahmin için).
+  void step(double time, double dt, BallState ball, {required bool ballLive, Vec3 wind = Vec3.zero}) {
+    if (time >= skill.reaction && ballLive && !holding) {
+      // İlk plan tepki süresinde; sonra topun yolunun %40 ve %70'inde düzeltme.
+      final progress = ball.pos.z / z;
+      final want = _plans == 0 || (_plans == 1 && progress > 0.4) || (_plans == 2 && progress > 0.7);
+      if (want && ball.vel.z > 0.5 && ball.pos.z < z) {
+        _plans++;
+        _plan(time, _predict(ball, wind));
       }
     }
 
@@ -94,43 +125,62 @@ class Keeper {
       _pelvis = _from!.lerp(_to!, e);
       _roll = _rollFrom + (_rollTo - _rollFrom) * e;
       _crouch = 0.35 * (1 - e);
-      // Dalış bitince yere düşer.
       if (tau >= 1 && _rollTo.abs() > 0.6) _falling = true;
     }
-    if (_falling) {
-      final fallY = math.max(0.24, _pelvis.y - 3.0 * dt);
-      _pelvis = Vec3(_pelvis.x, fallY, _pelvis.z);
-      final target = _side * 1.45;
-      _roll += (target - _roll) * math.min(1, dt * 6);
-    }
+    if (_falling) _fall(dt);
 
-    // Eller: önce tahmin edilen noktaya, top yaklaşınca topun kendisine uzanır.
-    final dist = (ball.pos.z - z).abs();
+    // Eller: top tutulduysa göğse; değilse topun kaleci düzlemine geleceği yere.
     final Vec3 aim;
-    if (!ballLive) {
+    if (holding) {
+      aim = _pelvis + Vec3(math.sin(_roll) * 0.45, math.cos(_roll) * 0.45, -0.22);
+    } else if (!ballLive) {
       aim = _pelvis + const Vec3(0, 0.9, -0.3);
-    } else if (dist < 2.5) {
-      aim = ball.pos;
+    } else if (_to == null) {
+      aim = _pelvis + const Vec3(0, 0.4, -0.4);
     } else {
-      aim = _to == null ? _pelvis + const Vec3(0, 0.4, -0.4) : _predict(ball);
+      aim = _lead(ball);
     }
-    _moveHands(aim, dt, ballLive);
+    _moveHands(aim, dt);
     _pose(time, dt);
   }
 
-  /// Top öldükten sonra: kurtardıysa sevinir, değilse dalıştan yere iner.
+  /// Top öldükten sonra: dalıştan yere iner; tuttuysa top göğsünde kalır.
   void settle(double time, double dt) {
-    if (_falling || diving) {
-      final fallY = math.max(0.24, _pelvis.y - 3.0 * dt);
-      _pelvis = Vec3(_pelvis.x, fallY, _pelvis.z);
-      if (_rollTo.abs() > 0.6) _roll += (_side * 1.45 - _roll) * math.min(1, dt * 6);
+    if (_falling || diving) _fall(dt);
+    if (holding) {
+      _moveHands(_pelvis + Vec3(math.sin(_roll) * 0.45, math.cos(_roll) * 0.45, -0.22), dt);
     }
     _pose(time, dt);
   }
 
-  /// Topun kalecinin düzlemine geleceği yer (falso bilinmez, yerçekimi bilinir).
-  Vec3 _predict(BallState b) {
-    final t = math.max(0.0, (z - b.pos.z) / b.vel.z);
+  void _fall(double dt) {
+    final fallY = math.max(0.24, _pelvis.y - 3.0 * dt);
+    _pelvis = Vec3(_pelvis.x, fallY, _pelvis.z);
+    if (_rollTo.abs() > 0.6) _roll += (_side * 1.45 - _roll) * math.min(1, dt * 6);
+  }
+
+  /// Topun kalecinin düzlemine geleceği yer: hava direnciyle ve falsonun
+  /// [KeeperSkill.read] kadarıyla hesaplanır.
+  Vec3 _predict(BallState b, Vec3 wind) {
+    var s = BallState(pos: b.pos, vel: b.vel, spin: b.spin * skill.read);
+    const h = 1 / 120;
+    for (var i = 0; i < 400 && s.pos.z < z; i++) {
+      final n = BallPhysics.step(s, h, wind: wind);
+      if (n.pos.z >= z) {
+        final k = (z - s.pos.z) / (n.pos.z - s.pos.z);
+        final p = s.pos.lerp(n.pos, k);
+        return Vec3(p.x, math.max(BallPhysics.radius, p.y), z);
+      }
+      s = n;
+      if (s.vel.z <= 0) break;
+    }
+    return Vec3(s.pos.x, math.max(BallPhysics.radius, s.pos.y), z);
+  }
+
+  /// Ellerin hedefi: topun şu anki hızıyla kaleci düzlemine varacağı nokta (yakın mesafe).
+  Vec3 _lead(BallState b) {
+    if (b.vel.z <= 0.5) return b.pos;
+    final t = ((z - b.pos.z) / b.vel.z).clamp(0.0, 0.5);
     final y = b.pos.y + b.vel.y * t - 0.5 * BallPhysics.g * t * t;
     return Vec3(b.pos.x + b.vel.x * t, math.max(BallPhysics.radius, y), z);
   }
@@ -142,9 +192,11 @@ class Keeper {
     Vec3 to;
     double rollTo;
     if (l < 0.45) {
-      // Topa yakın: dalış yok. Yüksekse zıplar, alçaksa çöker.
+      // Topa yakın: dalış yok. Göğüs hizasında ayakta kalır, yüksekse zıplar, alçaksa çöker.
       rollTo = 0;
-      final py = (target.y - 1.15).clamp(0.55, 1.45);
+      final py = target.y > 2.0
+          ? (standPelvis + (target.y - 2.0) * 1.1).clamp(standPelvis, 1.5)
+          : (target.y < 0.55 ? 0.62 : standPelvis);
       to = Vec3(target.x, py, z);
     } else {
       // Gövde hedefe doğru yatar; eller kol boyu kadar ötede.
@@ -162,32 +214,32 @@ class Keeper {
     _rollFrom = _roll;
     _rollTo = rollTo;
     _planStart = time;
-    _planTime = math.max(0.28, (to - _pelvis).length / skill.diveSpeed);
+    _planTime = math.max(0.22, (to - _pelvis).length / skill.diveSpeed);
     _falling = false;
   }
 
-  void _moveHands(Vec3 aim, double dt, bool live) {
+  void _moveHands(Vec3 aim, double dt) {
     final maxStep = skill.handSpeed * dt;
-    Vec3 approach(Vec3? from, Vec3 to) {
-      if (from == null) return to;
+    Vec3 approach(Vec3 from, Vec3 to) {
       final d = to - from;
       final l = d.length;
       return l <= maxStep ? to : from + d * (maxStep / l);
     }
 
-    // İki el topun iki yanında, eldiven genişliği kadar aralıklı.
-    const gap = Vec3(0.11, 0, 0);
+    // İki el topun iki yanında, eldiven genişliği kadar aralıklı (gövde eğikse eğik).
+    final gap = Vec3(math.cos(_roll), -math.sin(_roll), 0) * 0.1;
     _handL = approach(_handL ?? body.bones[5].a, aim - gap);
     _handR = approach(_handR ?? body.bones[8].a, aim + gap);
   }
 
   void _pose(double time, double dt) {
+    final reach = (diving || holding) && !cheering;
     final pose = HumanPose(
       pelvis: _pelvis,
       roll: _roll,
       crouch: _crouch,
-      handL: !cheering && diving ? _handL : null,
-      handR: !cheering && diving ? _handR : null,
+      handL: reach ? _handL : null,
+      handR: reach ? _handR : null,
       arms: cheering ? ArmStyle.up : ArmStyle.ready,
     );
     body.setPose(buildHuman(pose, height: 1.88, keeper: true), dt);

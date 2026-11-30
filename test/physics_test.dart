@@ -5,6 +5,7 @@ import 'package:inkick/physics/ball.dart';
 import 'package:inkick/physics/body.dart';
 import 'package:inkick/physics/camera.dart';
 import 'package:inkick/physics/free_kick.dart';
+import 'package:inkick/physics/keeper.dart';
 import 'package:inkick/physics/shot_fitter.dart';
 import 'package:inkick/physics/vec3.dart';
 
@@ -200,6 +201,48 @@ void main() {
       final sim = FlightSim(setup, shot)..advance(5);
       expect(sim.outcome, Outcome.goal);
       expect(sim.keeper.diving, isTrue);
+    });
+
+    test('yavaş ortaya gelen topu kaleci iki eliyle tutar', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(0.2, 1.3, 22), speed: 17);
+      final sim = FlightSim(setup, shot)..advance(3);
+      expect(sim.outcome, Outcome.saved);
+      expect(sim.caught, isTrue);
+      // Top kalecinin ellerinde: iki elin arasında.
+      final hands = sim.keeper.holdPoint;
+      expect((sim.ball.pos - hands).length, lessThan(0.05));
+    });
+
+    test('çok sert top tutulamaz, çelinir', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(0.9, 1.2, 22), speed: 36);
+      final sim = FlightSim(setup, shot)..advance(4);
+      if (sim.firstTouch == Touch.keeper) expect(sim.caught, isFalse);
+    });
+
+    test('direğe giden top direğe çarpar ve kaydedilir', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(3.72, 1.4, 22), speed: 27);
+      final sim = FlightSim(setup, shot)..advance(4);
+      expect(sim.postHits, isNotEmpty);
+      expect(sim.postHits.first.post, 1);
+      expect(sim.outcome, anyOf(Outcome.post, Outcome.goal, Outcome.saved));
+    });
+
+    test('üst direğe giden top üst direğe çarpar', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(-3.0, 2.48, 22), speed: 27);
+      final sim = FlightSim(setup, shot)..advance(4);
+      expect(sim.postHits.any((h) => h.crossbar), isTrue);
+    });
+
+    test('kaleci açıyı kapatır: top soldaysa sola, baraj varsa uzak direğe kayar', () {
+      final left = Keeper.bisectorX(-6, 20, 3.66, 19.55);
+      expect(left, lessThan(-0.3));
+      final withWall = Keeper.bisectorX(-6, 20, 3.66, 19.55, wall: true);
+      expect(withWall, greaterThan(left));
+      expect(Keeper.bisectorX(0, 20, 3.66, 19.55).abs(), lessThan(1e-9));
     });
 
     test('zürafa boynu barajın üstünden aşan topu keser', () {

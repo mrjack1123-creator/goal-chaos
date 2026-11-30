@@ -104,6 +104,21 @@ Her bölümün bir görevi vardır, örneğin:
 - Stadyumlar ilerledikçe tepki hızlanır, tahmin isabeti artar. Falsolu toplar kalecinin tahminini şaşırtır. Bu yüzden falsolu vuruş ödüllendirilir.
 - Kaleci hiçbir zaman "hile" yapmaz: bir doksan vuruşu her zaman kurtarılamaz olmalıdır.
 
+### 4.3b Kaleci zekâsı (v0.5, uygulandı)
+- **Açıyı kapatma:** Topla iki direğin oluşturduğu açının ortasına (açıortay) durur; baraj varsa uzak direğe doğru 0,35 m kayar.
+- **Tahmin:** Topun yolunu hava direnciyle hesaplar, falsoyu yalnızca yeteneği kadar okur (varsayılan %30). Tepki süresinden sonra plan yapar, top yolun %40'ına ve %70'ine gelince yeniden tahmin eder.
+- **Duruş:** Göğüs hizasındaki topa ayakta, yüksek topa zıplayarak, alçak topa çökerek, uzak topa yatarak uçarak gider.
+- **Eller:** Topun kaleci düzlemine geleceği noktaya uzanır.
+- **Tutma / çelme:** Top iki ele birden ulaşır ve 21 m/sn'den yavaşsa **tutar** (top ellerinde kalır, göğsüne çeker, ekranda "TUTTU!"); değilse **çeler**, topu dışarı doğru iter ("ÇELDİ!").
+- Denge ölçümü (barajsız, kaleyi bulan 50 şut): falsosuz şutların ~%65'i kurtarılıyor, falsolu şutların ~%45'i gol oluyor.
+
+### 4.3c Direk (v0.5)
+- Yuvarlak direk ve üst direk; top açısına göre içeri ya da dışarı seker. Her çarpma kaydedilir: kıvılcım, ekran sarsıntısı, tribünde "Ooo!", direk sönümlenerek titrer. Yazı: "DİREK!" ya da "ÜST DİREK!"; içeri girerse "DİREKTEN GOL!" (+75).
+
+### 4.3d Şutçu ve toplar (v0.5)
+- **Şutçu:** Bizim takım formalı oyuncu topun sol arkasında bekler. Çizgi bitince koşar, sol ayağını basar, sağ ayağıyla vurur (top tam ayak değdiği anda çıkar), ayağını savurur, sonra görüşü kapatmamak için sola koşar; golde sevinir, kaçırınca elleri başında.
+- **Toplar:** Klasik, Zebra (2 gol), Ateş (5), Yıldız (9), Gökkuşağı (14), Galaksi (20). Açılan top otomatik takılır, ekranda "YENİ TOP: …" yazar. (Kalıcı kayıt ve seçim ekranı menülerle gelecek.)
+
 ### 4.4 Puan, seri ve tribün coşkusu
 - Gol: 100 · Doksan: +150 · Direkten içeri: +75 · Falso bonusu (eğriliğe göre en çok +80) · Barajın üstünden ya da yanından dolanma: +50.
 - **Seri:** Arka arkaya gollerde çarpan artar (×1, ×1.5, ×2 … en çok ×3). Kaçırınca sıfırlanır. Seri adları: ISINDI! → ÇİFTE! → HAT-TRICK! → DURDURULAMAZ! → EFSANE!

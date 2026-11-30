@@ -144,6 +144,18 @@ class HumanPose {
   /// Başın yana dönüşü (m, görsel).
   final double headTurn;
 
+  /// Dikey eksende dönüş (radyan). 0: yüz −z (topa/kameraya) bakar; π: kaleye bakar.
+  final double yaw;
+
+  /// Üst gövdenin öne eğilmesi (radyan, + öne).
+  final double lean;
+
+  /// Bacakların kalçadan öne (+) / arkaya (−) salınımı (radyan).
+  final double legL, legR;
+
+  /// Dizlerin ek bükülmesi (radyan; incik arkaya katlanır).
+  final double kneeL, kneeR;
+
   const HumanPose({
     required this.pelvis,
     this.roll = 0,
@@ -152,6 +164,12 @@ class HumanPose {
     this.handR,
     this.arms = ArmStyle.guard,
     this.headTurn = 0,
+    this.yaw = 0,
+    this.lean = 0,
+    this.legL = 0,
+    this.legR = 0,
+    this.kneeL = 0,
+    this.kneeR = 0,
   });
 }
 
@@ -173,18 +191,41 @@ enum ArmStyle {
 List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) {
   final k = height / 1.85;
   final c = math.cos(p.roll), s = math.sin(p.roll);
-  // Yerel (x yan, y yukarı, z ileri=−kameraya doğru) → dünya.
-  Vec3 w(double x, double y, [double z = 0]) =>
-      Vec3(p.pelvis.x + (x * c + y * s) * k, p.pelvis.y + (-x * s + y * c) * k, p.pelvis.z + z * k);
+  final cy = math.cos(p.yaw), sy = math.sin(p.yaw);
+  final cl = math.cos(p.lean), sl = math.sin(p.lean);
+  // Yerel (x yan, y yukarı, z ileri = yüzün tersi) → dünya:
+  // önce eğilme (yalnız üst gövde), sonra yana yatış, sonra dönüş.
+  Vec3 local(double x, double y, double z, {bool upper = false}) {
+    var ly = y, lz = z;
+    if (upper) {
+      ly = y * cl + z * sl;
+      lz = -y * sl + z * cl;
+    }
+    final rx = x * c + ly * s, ry = -x * s + ly * c;
+    return Vec3(rx * cy - lz * sy, ry, rx * sy + lz * cy);
+  }
 
+  Vec3 w(double x, double y, [double z = 0]) => p.pelvis + local(x, y, z, upper: y > 0.1) * k;
+
+  // Bacaklar: uyluk kalçadan [leg] açısıyla öne/arkaya, incik dizden geriye katlanır.
   final bend = p.crouch;
+  Vec3 swing(double angle, double len) => Vec3(0, -len * math.cos(angle), -len * math.sin(angle));
+  (Vec3, Vec3, Vec3) leg(double side, double legA, double kneeA) {
+    final thigh = legA + bend * 0.3;
+    final shin = thigh - kneeA - bend * 0.6;
+    final hip = Vec3(side * 0.1, -0.02, 0);
+    final knee = hip + swing(thigh, 0.46) + Vec3(side * 0.03, 0, 0);
+    final foot = knee + swing(shin, 0.44) + Vec3(side * 0.02, 0, 0);
+    final toe = foot + Vec3(0, -0.01, -0.17);
+    Vec3 toW(Vec3 v) => p.pelvis + local(v.x, v.y, v.z) * k;
+    return (toW(knee), toW(foot), toW(toe));
+  }
+
   final neck = w(0, 0.5), headC = w(p.headTurn, 0.69), headTop = w(p.headTurn, 0.75);
   final shL = w(-0.21, 0.47), shR = w(0.21, 0.47);
   final hipL = w(-0.1, -0.02), hipR = w(0.1, -0.02);
-  final kneeL = w(-0.13, -0.47 + bend * 0.1, -0.12 * bend);
-  final kneeR = w(0.13, -0.47 + bend * 0.1, -0.12 * bend);
-  final footL = w(-0.15, -0.9 + bend * 0.16, 0.02);
-  final footR = w(0.15, -0.9 + bend * 0.16, 0.02);
+  final (kneeL, footL, toeL) = leg(-1, p.legL, p.kneeL);
+  final (kneeR, footR, toeR) = leg(1, p.legR, p.kneeR);
 
   (Vec3, Vec3) arm(Vec3 sh, Vec3? target, double side) {
     if (target != null) {
@@ -193,7 +234,7 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
       final l = d.length;
       final hand = l <= armLen || l < 1e-9 ? target : sh + d * (armLen / l);
       // Dirsek hafifçe dışa bükük.
-      final out = Vec3(side * c, -side * s, 0) * (0.05 * k);
+      final out = (local(side, 0, 0)) * (0.05 * k);
       return ((sh + hand) * 0.5 + out, hand);
     }
     return switch (p.arms) {
@@ -206,7 +247,6 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
 
   final (elL, haL) = arm(shL, p.handL, -1);
   final (elR, haR) = arm(shR, p.handR, 1);
-  final toe = Vec3(0, -0.01, -0.17 * k);
   final handR0 = keeper ? 0.085 : 0.048;
 
   final ht = p.headTurn;
@@ -224,10 +264,10 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
     Bone(haR, haR, handR0 * k, Part.hand),
     Bone(hipL, kneeL, 0.096 * k, Part.thigh, rb: 0.064 * k, flat: 0.92),
     Bone(kneeL, footL, 0.064 * k, Part.shin, rb: 0.04 * k),
-    Bone(footL, footL + toe, 0.055 * k, Part.foot, rb: 0.045 * k),
+    Bone(footL, toeL, 0.055 * k, Part.foot, rb: 0.045 * k),
     Bone(hipR, kneeR, 0.096 * k, Part.thigh, rb: 0.064 * k, flat: 0.92),
     Bone(kneeR, footR, 0.064 * k, Part.shin, rb: 0.04 * k),
-    Bone(footR, footR + toe, 0.055 * k, Part.foot, rb: 0.045 * k),
+    Bone(footR, toeR, 0.055 * k, Part.foot, rb: 0.045 * k),
     // Omuz genişliği ve kalça (şort).
     Bone(w(-0.12, 0.36), w(0.12, 0.36), 0.095 * k, Part.torso, flat: 0.68),
     Bone(w(-0.085, 0.03), w(0.085, 0.03), 0.112 * k, Part.thigh, flat: 0.78),

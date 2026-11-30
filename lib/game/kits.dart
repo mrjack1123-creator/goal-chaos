@@ -20,6 +20,9 @@ class Kit {
     Kit(Color(0xFFFF7A1A), Color(0xFF111827), Color(0xFFFF7A1A)),
   ];
 
+  /// Bizim takımın forması (şutçu). Sezon modunda seçilen ülkenin renklerine döner.
+  static const home = Kit(Color(0xFF14B8A6), Color(0xFF0F172A), Color(0xFF14B8A6));
+
   /// Kalecinin forması: sahada her takımdan ayrılan parlak renk.
   static const keeper = Kit(Color(0xFFC6F432), Color(0xFF1B1B1B), Color(0xFFC6F432));
 }

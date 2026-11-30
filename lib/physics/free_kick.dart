@@ -143,6 +143,12 @@ class FlightSim {
   final List<Bone> posts;
   WallPose wallPose = WallPose.idle;
 
+  /// Kaleci topu tuttu mu (çelmek yerine)?
+  bool caught = false;
+
+  /// Direğe çarpmalar: hangi direk (0 sol, 1 sağ, 2 üst), ne zaman, ne hızla.
+  final List<PostHit> postHits = [];
+
   /// Son çarpışmanın gücü (ses ve kıvılcım için).
   double lastImpact = 0;
   Vec3 lastImpactAt = Vec3.zero;
@@ -153,7 +159,9 @@ class FlightSim {
         posts = _posts(setup.distance) {
     keeper = Keeper(
       skill: setup.keeper,
-      homeX: (-setup.ballX * 0.12).clamp(-1.0, 1.0),
+      homeX: Keeper.bisectorX(setup.ballX, setup.distance, FreeKickSetup.goalHalfWidth,
+          setup.distance - 0.45,
+          wall: setup.wallCount > 0),
       z: setup.distance - 0.45,
     );
     for (var i = 0; i < setup.wallCount; i++) {
@@ -208,11 +216,18 @@ class FlightSim {
     }
     final live = outcome == null;
     if (live) {
-      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0);
+      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0, wind: setup.wind);
     } else {
       keeper.settle(flightTime, h);
     }
     _poseWall(h);
+
+    // Tutulan top kalecinin ellerinde kalır.
+    if (caught) {
+      ball = BallState(pos: keeper.holdPoint, vel: Vec3.zero);
+      _trailTimer += h;
+      return;
+    }
 
     var next = BallPhysics.step(ball, h, wind: setup.wind);
     next = _collideBodies(next);
@@ -295,20 +310,39 @@ class FlightSim {
 
   BallState _collideBodies(BallState s) {
     const r = BallPhysics.radius;
-    for (final post in posts) {
-      final c = sphereVsBone(s.pos, r, post);
+    for (var pi = 0; pi < posts.length; pi++) {
+      final c = sphereVsBone(s.pos, r, posts[pi]);
       if (c != null) {
+        final speed = -(s.vel.dot(c.normal));
+        if (speed > 0.5 && (postHits.isEmpty || time - postHits.last.time > 0.05)) {
+          postHits.add(PostHit(pi, time, speed, s.pos));
+        }
         s = _bounce(s, c, restitution: 0.62, friction: 0.1);
         _touchedPost = true;
         _register(Touch.post, s.pos);
       }
     }
     final ck = keeper.body.touch(s.pos, r);
-    if (ck != null) {
-      // Eldiven topu daha çok emer, vücut daha çok sektirir.
+    if (ck != null && outcome == null) {
       final glove = ck.bone.part == Part.hand;
+      if (_catchable(s, ck)) {
+        // Tuttu: top iki elin arasına oturur.
+        caught = true;
+        keeper.holding = true;
+        _register(Touch.keeper, s.pos);
+        outcome = Outcome.saved;
+        _deadAt = time;
+        return BallState(pos: keeper.holdPoint, vel: Vec3.zero);
+      }
+      // Çeldi: eldiven topu emer ve dışarı doğru iter; vücut daha çok sektirir.
       s = _bounce(s, ck, restitution: glove ? 0.35 : 0.5, friction: 0.3);
+      if (glove) {
+        final out = s.pos.x >= keeper.pelvis.x ? 1.0 : -1.0;
+        s = s.copyWith(vel: s.vel + Vec3(out * 2.5, 1.2, 0));
+      }
       _register(Touch.keeper, s.pos);
+    } else if (ck != null) {
+      s = _bounce(s, ck, restitution: 0.4, friction: 0.3);
     }
     for (final b in wall) {
       final cw = b.touch(s.pos, r);
@@ -318,6 +352,16 @@ class FlightSim {
       }
     }
     return s;
+  }
+
+  /// Top iki ele birden ulaşıyor ve yeterince yavaş mı? (Tutulabilir mi?)
+  bool _catchable(BallState s, Contact c) {
+    final hl = keeper.body.bones[5].a, hr = keeper.body.bones[8].a;
+    const reach = 0.36;
+    if (s.pos.z > keeper.z + 0.15) return false; // top kalecinin arkasına geçmişse tutamaz
+    if (s.pos.distanceTo(hl) > reach || s.pos.distanceTo(hr) > reach) return false;
+    final rel = (s.vel - c.colliderVelocity).length;
+    return rel < setup.keeper.catchSpeed;
   }
 
   void _register(Touch kind, Vec3 at) {
@@ -438,7 +482,7 @@ class FlightSim {
         Touch.none => Outcome.miss,
       };
       _deadAt = time;
-      keeper.cheering = outcome == Outcome.saved;
+      keeper.cheering = outcome == Outcome.saved && !caught;
     }
   }
 
@@ -447,4 +491,15 @@ class FlightSim {
     final ground = Vec3(ball.vel.x, 0, ball.vel.z).length;
     rollAngle += ground / BallPhysics.radius * h * 0.25;
   }
+}
+
+/// Direğe bir çarpma: hangi direk (0 sol, 1 sağ, 2 üst), ne zaman, ne hızla, nerede.
+class PostHit {
+  final int post;
+  final double time;
+  final double speed;
+  final Vec3 at;
+  const PostHit(this.post, this.time, this.speed, this.at);
+
+  bool get crossbar => post == 2;
 }

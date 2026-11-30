@@ -9,8 +9,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/painting.dart' show TextStyle, FontWeight, Shadow;
 
 import '../physics/ball.dart';
+import '../physics/body.dart';
 import '../physics/camera.dart';
 import '../physics/free_kick.dart';
+import '../physics/kicker.dart';
 import '../physics/shot_fitter.dart';
 import '../physics/vec3.dart';
 import '../render3d/renderer.dart';
@@ -22,7 +24,7 @@ import 'scoring.dart';
 import 'sketch.dart';
 import 'stadium.dart';
 
-enum Phase { aiming, flying, result }
+enum Phase { aiming, runUp, flying, result }
 
 /// Deneme sahnesi: çiz → vur → sonuç. Menüler ve bölümler sonraki adımlarda.
 class InkickGame extends FlameGame {
@@ -34,6 +36,16 @@ class InkickGame extends FlameGame {
   Phase phase = Phase.aiming;
   /// Frikiğin dünyası: vuruştan önce de yaşar (kaleci yaylanır, baraj nefes alır).
   late FlightSim pitch = FlightSim(setup);
+
+  /// Şutu atan oyuncu (kamera kurulunca oluşur).
+  late Kicker kicker;
+  Shot? _pendingShot;
+  int _postSeen = 0;
+
+  /// Top tasarımları: goller biriktikçe yenileri açılır; en yenisi takılır.
+  int ballDesign = 0;
+  String? toast;
+  double toastAt = -10;
 
   /// Vuruş yapıldıysa dünya, yapılmadıysa null.
   FlightSim? get sim => pitch.kicked ? pitch : null;
@@ -101,7 +113,14 @@ class InkickGame extends FlameGame {
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
     camera3d = Camera.forSetup(setup, size.x, size.y);
+    if (phase == Phase.aiming) kicker = _makeKicker();
   }
+
+  Kicker _makeKicker() => Kicker(
+        ball: Vec3(setup.ballX, 0, 0),
+        right: Vec3(camera3d.cosYaw, 0, -camera3d.sinYaw),
+        forward: Vec3(camera3d.sinYaw, 0, camera3d.cosYaw),
+      );
 
   Offset get ballScreen => camera3d.project(sim?.ball.pos ?? setup.ballStart);
 
@@ -112,15 +131,14 @@ class InkickGame extends FlameGame {
       stroke.clear();
       return;
     }
-    pitch.kick(shot);
+    // Önce şutçu koşar; top, ayağı değdiği anda yola çıkar.
+    _pendingShot = shot;
     _lastShot = shot;
     powerShot = power;
-    if (power) {
-      adrenaline = 0;
-      shake = 7;
-    }
+    if (power) adrenaline = 0;
     goalTime = null;
-    phase = Phase.flying;
+    phase = Phase.runUp;
+    kicker.startRun();
     shots++;
   }
 
@@ -139,6 +157,9 @@ class InkickGame extends FlameGame {
       camera3d = Camera.forSetup(setup, size.x, size.y);
     }
     pitch = FlightSim(setup);
+    kicker = _makeKicker();
+    _pendingShot = null;
+    _postSeen = 0;
     goalTime = null;
     stroke.clear();
     phase = Phase.aiming;
@@ -150,9 +171,24 @@ class InkickGame extends FlameGame {
     clock += dt;
     shake = math.max(0, shake - dt * 30);
     _burst = math.max(0, _burst - dt * 0.22);
-    pitch.advance(math.min(dt, 0.1));
+    final step = math.min(dt, 0.1);
+    pitch.advance(step);
+    if (kicker.advance(step, clock) && _pendingShot != null) {
+      // Ayak topa değdi: top yola çıkar.
+      pitch.kick(_pendingShot!);
+      _pendingShot = null;
+      phase = Phase.flying;
+      shake = powerShot ? 9 : 2.5;
+    }
     final s = pitch;
     if (!s.kicked) return;
+    // Direğe çarpma: kıvılcım, sarsıntı, tribünde "Ooo!".
+    while (_postSeen < s.postHits.length) {
+      final hit = s.postHits[_postSeen++];
+      celebration.sparks(camera3d.project(hit.at));
+      shake = math.max(shake, 3 + hit.speed * 0.25);
+      _burst = math.max(_burst, 0.4);
+    }
     if (phase == Phase.flying) {
       // Top kaleye yaklaşırken tribün heyecanlanır.
       if (s.ball.pos.z > setup.distance * 0.6) _burst = math.max(_burst, 0.15);
@@ -169,8 +205,10 @@ class InkickGame extends FlameGame {
   void _onOutcome(FlightSim s) {
     phase = Phase.result;
     _resultTimer = 0;
+    kicker.react(happy: s.outcome == Outcome.goal);
     if (s.outcome == Outcome.goal) {
       goals++;
+      _checkUnlock();
       streak++;
       goalTime = s.time;
       final report = Scoring.goalReport(sim: s, shot: _lastShot!, streak: streak);
@@ -186,9 +224,18 @@ class InkickGame extends FlameGame {
     } else {
       streak = 0;
       hype *= 0.6;
-      if (s.outcome == Outcome.post) {
-        _burst = 0.45; // "Ooo!" — kıl payı
-        celebration.sparks(camera3d.project(s.ball.pos));
+      if (s.outcome == Outcome.post) _burst = 0.45; // "Ooo!" — kıl payı
+    }
+  }
+
+  /// Yeni top tasarımı açıldıysa takar ve haber verir.
+  void _checkUnlock() {
+    for (var i = BallDesign.all.length - 1; i > ballDesign; i--) {
+      if (goals >= BallDesign.all[i].unlockGoals) {
+        ballDesign = i;
+        toast = 'YENİ TOP: ${BallDesign.all[i].name.toUpperCase()}';
+        toastAt = clock;
+        break;
       }
     }
   }
@@ -264,7 +311,12 @@ class PitchView extends PositionComponent
     // 1) Güneşin yere düşürdüğü gölgeler (hepsi tek yolda: üst üste binince koyulaşmaz).
     // Hepsi aynı yönde dolanan çokgenler: tek yolda birleşir, tek bulanıklıkla çizilir.
     final shadow = Path();
-    for (final b in [...w.posts, ...w.keeper.body.bones, for (final p in w.wall) ...p.bones]) {
+    for (final b in [
+      ...w.posts,
+      ...w.keeper.body.bones,
+      ...game.kicker.body.bones,
+      for (final p in w.wall) ...p.bones,
+    ]) {
       if (b.cosmetic) continue;
       r3.addShadow(shadow, b.a, b.b, b.r, b.rb);
     }
@@ -278,8 +330,9 @@ class PitchView extends PositionComponent
     _drawTrail(canvas, pr);
 
     // 3) 3B modeller: direkler, kaleci, baraj, top. Hepsi birlikte derinliğe göre sıralanır.
-    drawPosts(r3, w.posts);
+    drawPosts(r3, [for (var i = 0; i < w.posts.length; i++) _wobbled(w, i)]);
     drawHuman(r3, w.keeper.body.bones, Look.keeperLook);
+    drawHuman(r3, game.kicker.body.bones, Look.kickerLook);
     for (var i = 0; i < w.wall.length; i++) {
       if (i == setup.giraffeIndex) {
         drawGiraffe(r3, w.wall[i].bones, game.wallKit, hide: game.giraffeHide);
@@ -288,7 +341,8 @@ class PitchView extends PositionComponent
       }
     }
     final fire = game.adrenalineReady || (game.powerShot && game.phase == Phase.flying);
-    drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle, fire: fire);
+    drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle,
+        fire: fire, design: BallDesign.all[game.ballDesign]);
     _flush3D(canvas, r3);
     if (fire) _drawFireGlow(canvas, pr, w.ball.pos);
     _drawVignette(canvas);
@@ -336,6 +390,25 @@ class PitchView extends PositionComponent
           const [0, 0.55, 1],
         ),
     );
+  }
+
+  /// Direk titremesi: çarpmadan sonra direğin ucu sönümlenerek sallanır (görsel).
+  Bone _wobbled(FlightSim w, int i) {
+    final p = w.posts[i];
+    PostHit? hit;
+    for (final h in w.postHits) {
+      if (h.post == i) hit = h;
+    }
+    if (hit == null) return p;
+    final t = w.time - hit.time;
+    if (t > 1.2) return p;
+    final amp = math.min(0.06, hit.speed * 0.004) * math.exp(-5 * t) * math.sin(t * 55);
+    if (i == 2) {
+      // Üst direk: ortası yukarı-aşağı titrer (uçlar direklere bağlı, az oynar).
+      return Bone(p.a + Vec3(0, amp * 0.4, 0), p.b + Vec3(0, amp * 0.4, 0), p.r, p.part);
+    }
+    // Yan direk: tabanı sabit, tepesi sallanır.
+    return Bone(p.a, p.b + Vec3(amp * (i == 0 ? 1 : -1), 0, amp * 0.5), p.r, p.part);
   }
 
   /// Adrenalin: topun etrafında alev gibi parıltı.
@@ -679,6 +752,22 @@ class Hud extends Component with HasGameReference<InkickGame> {
       _hint.render(canvas, hint, Vector2(r.center.dx, r.center.dy), anchor: Anchor.center);
     }
 
+    // Yeni top açıldı bildirimi.
+    final ts = game.clock - game.toastAt;
+    if (game.toast != null && ts < 2.6) {
+      final a = ts < 0.25 ? ts / 0.25 : (ts > 2.2 ? (2.6 - ts) / 0.4 : 1.0);
+      final tp = TextPaint(
+        style: TextStyle(
+            fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1.5,
+            color: Color.fromRGBO(255, 210, 63, a)),
+      );
+      final tw = tp.getLineMetrics(game.toast!).width;
+      final r = Rect.fromCenter(center: Offset(s.x / 2, 108), width: tw + 36, height: 34);
+      canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(17)),
+          Paint()..color = Color.fromRGBO(40, 10, 70, 0.85 * a));
+      tp.render(canvas, game.toast!, Vector2(r.center.dx, r.center.dy), anchor: Anchor.center);
+    }
+
     // Boss girişi: "BOSS · TROLL ZÜRAFA BARAJDA!"
     final since = game.clock - game.bossIntroAt;
     if (game.bossKick && game.phase == Phase.aiming && since < 2.4) {
@@ -713,9 +802,12 @@ class Hud extends Component with HasGameReference<InkickGame> {
         Outcome.goal => sim.topCorner
             ? ('DOKSAN!', const Color(0xFFFF4DD2))
             : (sim.offThePost ? ('DİREKTEN GOL!', const Color(0xFFFFD23F)) : ('GOL!', const Color(0xFFFFD23F))),
-        Outcome.saved => ('KURTARDI', const Color(0xFFFFFFFF)),
+        Outcome.saved => sim.caught
+            ? ('TUTTU!', const Color(0xFFFFFFFF))
+            : ('ÇELDİ!', const Color(0xFFFFFFFF)),
         Outcome.wall => ('BARAJ', const Color(0xFFFFFFFF)),
-        Outcome.post => ('DİREK!', const Color(0xFFFFE08A)),
+        Outcome.post => (sim.postHits.isNotEmpty && sim.postHits.last.crossbar ? 'ÜST DİREK!' : 'DİREK!',
+            const Color(0xFFFFE08A)),
         Outcome.miss => ('DIŞARI', const Color(0xFFFFFFFF)),
       };
       // Yazı büyüyerek gelir.
