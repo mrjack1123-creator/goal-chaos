@@ -125,20 +125,20 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
     r.loft([
       // Kol gövdenin içinden başlar (açık uç); omuz kası gövdeyle yumuşak birleşir.
       // Kol gövdenin içinden (omuz ortasına doğru) başlar; yukarı taşmaz.
-      at(s + inward * 0.06 * k - a1 * 0.01, a1, 0.05, 0.05, kit.shirt),
-      at(s + a1 * 0.02, a1, 0.06, 0.058, kit.shirt), // omuz kası
-      at(s.lerp(e, 0.3), a1, 0.056, 0.052, kit.shirt),
+      at(s + inward * 0.07 * k - a1 * 0.01, a1, 0.062, 0.06, kit.shirt),
+      at(s + a1 * 0.02, a1, 0.068, 0.066, kit.shirt), // omuz kası
+      at(s.lerp(e, 0.3), a1, 0.064, 0.06, kit.shirt),
       // Kol ağzı: aynı yerde iki kesit, renk bıçakla kesilmiş gibi değişir.
-      at(s.lerp(e, 0.5), a1, 0.052, 0.049, kit.shirt),
-      at(s.lerp(e, 0.5), a1, 0.052, 0.049, sleeveEnd),
-      at(s.lerp(e, 0.56), a1, 0.051, 0.048, sleeveEnd),
-      at(s.lerp(e, 0.56), a1, 0.046, 0.044, sleeve),
-      at(s.lerp(e, 0.8), a1, 0.043, 0.041, sleeve),
-      at(e, ae, 0.037, 0.037, sleeve), // dirsek
-      at(e.lerp(h, 0.3), a2, 0.042, 0.035, sleeve), // ön kol kası
-      at(e.lerp(h, 0.72), a2, 0.032, 0.027, sleeve),
-      at(e.lerp(h, 0.72), a2, 0.032, 0.027, look.keeper ? const Color(0xFFF4F4F4) : sleeve),
-      at(e.lerp(h, 0.92), a2, 0.027, 0.022, look.keeper ? const Color(0xFFF4F4F4) : skin), // bilek
+      at(s.lerp(e, 0.5), a1, 0.061, 0.057, kit.shirt),
+      at(s.lerp(e, 0.5), a1, 0.061, 0.057, sleeveEnd),
+      at(s.lerp(e, 0.56), a1, 0.06, 0.056, sleeveEnd),
+      at(s.lerp(e, 0.56), a1, 0.052, 0.05, sleeve),
+      at(s.lerp(e, 0.8), a1, 0.047, 0.045, sleeve),
+      at(e, ae, 0.042, 0.042, sleeve), // dirsek
+      at(e.lerp(h, 0.3), a2, 0.047, 0.04, sleeve), // ön kol kası
+      at(e.lerp(h, 0.72), a2, 0.036, 0.03, sleeve),
+      at(e.lerp(h, 0.72), a2, 0.036, 0.03, look.keeper ? const Color(0xFFF4F4F4) : sleeve),
+      at(e.lerp(h, 0.95), a2, 0.031, 0.025, look.keeper ? const Color(0xFFF4F4F4) : skin), // bilek
     ], gloss: 0.16, capStart: false);
     // El: kaleci eldiveni büyük ve iki renkli; oyuncu eli küçük.
     final hp = hand.a;
@@ -148,8 +148,12 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
           : const Color(0xFFFF7A1A),
           rb: 0.06 * k, gloss: 0.25);
     } else {
-      r.capsule(hp - a2 * 0.01, hp + a2 * 0.06, 0.034 * k, null,
-          color: skin, rb: 0.03 * k, flat: 0.75, gloss: 0.22);
+      // El: bilekten parmak uçlarına yassı, eldiven biçimli (topak değil).
+      r.loft([
+        at(hp - a2 * 0.005, a2, 0.03, 0.024, skin),
+        at(hp + a2 * 0.045, a2, 0.043, 0.024, skin),
+        at(hp + a2 * 0.09, a2, 0.034, 0.018, skin),
+      ], gloss: 0.22);
     }
   }
 

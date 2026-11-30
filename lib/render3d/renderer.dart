@@ -78,6 +78,7 @@ class Renderer3D {
   var _sx = Float64List(0), _sy = Float64List(0), _dz = Float64List(0);
   var _sh = Float64List(0), _tv = Float64List(0);
   var _col = Int32List(0);
+  var _hx = Float64List(0), _hy = Float64List(0);
   var _vc = Int32List(0);
 
   // Şu anki şeklin ekseni (renk örneklemesindeki kaydırma için).
@@ -136,6 +137,8 @@ class Renderer3D {
     _sh = Float64List(_cap);
     _tv = Float64List(_cap);
     _col = Int32List(_cap);
+    _hx = Float64List(_cap);
+    _hy = Float64List(_cap);
     _vc = Int32List(_cap);
   }
 
@@ -505,8 +508,41 @@ class Renderer3D {
           ch(ab, _skB, _gnB, _suB, _rmB);
     }
 
+    // Şişirilmiş kabuk (mürekkep): her köşe, yüzey yönünün ekrandaki izdüşümü boyunca
+    // birkaç piksel dışarı itilir. Bu kabuk modelin arkasına koyu çizilince kontur
+    // vücudun her eğrisini birebir izler (dörtgen/daire yamaları yok).
+    final hullOn = ink != null;
+    if (hullOn) {
+      final cd = (mx - _cx) * _sin + (mz - _cz) * _cos;
+      final w = (0.024 * _f / (cd < 0.3 ? 0.3 : cd)).clamp(1.0, 2.6);
+      for (var i = 0; i < n; i++) {
+        if (_dz[i] < 0.3) continue;
+        final qx = _wx[i] + _nx[i] * 0.03, qy = _wy[i] + _ny[i] * 0.03, qz = _wz[i] + _nz[i] * 0.03;
+        final dx = qx - _cx, dzw = qz - _cz;
+        final cz = dx * _sin + dzw * _cos;
+        if (cz < 0.3) {
+          _hx[i] = _sx[i];
+          _hy[i] = _sy[i];
+          continue;
+        }
+        final sx = _w2 + _f * (dx * _cos - dzw * _sin) / cz, sy = _py - _f * (qy - _cy) / cz;
+        var ex = sx - _sx[i], ey = sy - _sy[i];
+        final el = math.sqrt(ex * ex + ey * ey);
+        if (el > 1e-6) {
+          ex = ex / el * w;
+          ey = ey / el * w;
+        } else {
+          ex = 0;
+          ey = 0;
+        }
+        _hx[i] = _sx[i] + ex;
+        _hy[i] = _sy[i] + ey;
+      }
+    }
+
     // Görünen dörtgenler → üçgenler.
     final maxTris = (rows - 1) * seg * 2;
+    final hull = hullOn ? Float32List(maxTris * 6) : null;
     final pos = Float32List(maxTris * 6);
     final col = Int32List(maxTris * 3);
     final uv = texture != null ? Float32List(maxTris * 6) : null;
@@ -521,6 +557,14 @@ class Renderer3D {
       col[t * 3] = _col[i0];
       col[t * 3 + 1] = _col[i1];
       col[t * 3 + 2] = _col[i2];
+      if (hull != null) {
+        hull[t * 6] = _hx[i0];
+        hull[t * 6 + 1] = _hy[i0];
+        hull[t * 6 + 2] = _hx[i1];
+        hull[t * 6 + 3] = _hy[i1];
+        hull[t * 6 + 4] = _hx[i2];
+        hull[t * 6 + 5] = _hy[i2];
+      }
       if (uv != null) {
         uv[t * 6] = u0 * texU;
         uv[t * 6 + 1] = _tv[i0] * texV;
@@ -548,7 +592,7 @@ class Renderer3D {
     if (t == 0) return;
     final depth = (mx - _cx) * _sin + (mz - _cz) * _cos - r * 0.5 - zBias;
     final group = _group >= 0 ? _group : ++_groupSeq;
-    _batches.add(_Batch(pos, col, uv, texture, t, depth, ink, group));
+    _batches.add(_Batch(pos, col, uv, texture, t, depth, null, group, hull));
   }
 
   // ---------- Çizim ----------
@@ -583,17 +627,20 @@ class Renderer3D {
     }
 
     for (final g in order) {
-      final ink = Path();
-      var any = false;
-      for (final b in g) {
-        for (final i in b.ink ?? const <_Ink>[]) {
-          i.addTo(ink);
-          any = true;
-        }
-      }
-      if (any) {
+      // Grubun bütün şişirilmiş kabukları tek seferde koyu çizilir (tek parça kontur).
+      final hulls = [for (final b in g) if (b.hull != null) b];
+      if (hulls.isNotEmpty) {
         draw();
-        canvas.drawPath(ink, _inkPaint);
+        final n = hulls.fold(0, (s, b) => s + b.count);
+        final hp = Float32List(n * 6);
+        var o = 0;
+        for (final b in hulls) {
+          hp.setRange(o * 6, (o + b.count) * 6, b.hull!);
+          o += b.count;
+        }
+        final v = Vertices.raw(VertexMode.triangles, hp);
+        canvas.drawVertices(v, BlendMode.srcOver, _inkPaint);
+        v.dispose();
       }
       g.sort((a, b) => b.z.compareTo(a.z));
       for (final b in g) {
@@ -670,7 +717,8 @@ class _Batch {
   final double z;
   final List<_Ink>? ink;
   final int group;
-  _Batch(this.pos, this.col, this.uv, this.texture, this.count, this.z, this.ink, this.group);
+  final Float32List? hull;
+  _Batch(this.pos, this.col, this.uv, this.texture, this.count, this.z, this.ink, this.group, this.hull);
 }
 
 /// Ekranda iki daire ve aralarındaki şerit: kapsülün silüeti.
