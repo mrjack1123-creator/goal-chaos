@@ -1,7 +1,11 @@
 import 'dart:math' as math;
 
 import 'ball.dart';
+import 'body.dart';
+import 'keeper.dart';
 import 'vec3.dart';
+
+export 'keeper.dart' show KeeperSkill;
 
 /// Bir frikik pozisyonu: topun yeri, baraj, kaleci, rüzgâr.
 /// Kale ağzının ortası x = 0, kale çizgisi z = [distance].
@@ -9,10 +13,13 @@ class FreeKickSetup {
   static const double goalHalfWidth = 3.66;
   static const double goalHeight = 2.44;
   static const double postRadius = 0.06;
-  static const double netDepth = 1.2;
+  static const double netDepth = 1.6;
   static const double wallDistance = 9.15;
   static const double wallPlayerWidth = 0.55;
   static const double wallHeight = 1.85;
+
+  /// Zürafanın boynu ve başı bu yüksekliğe kadar uzanır (m).
+  static const double giraffeHeight = 3.1;
 
   /// Topun yana kayması (m); eksi = sol.
   final double ballX;
@@ -24,12 +31,11 @@ class FreeKickSetup {
   final Vec3 wind;
   final KeeperSkill keeper;
 
+  /// Baraj vuruş anında zıplar mı?
+  final bool wallJumps;
+
   /// Boss: barajda zürafa varsa onun sırası (-1 = yok).
   final int giraffeIndex;
-
-  /// Zürafanın boynu ve başı bu yüksekliğe kadar topu keser (m).
-  static const double giraffeHeight = 3.1;
-  static const double giraffeNeckHalfWidth = 0.22;
 
   const FreeKickSetup({
     required this.ballX,
@@ -38,10 +44,17 @@ class FreeKickSetup {
     required this.wallX,
     this.wind = Vec3.zero,
     this.keeper = const KeeperSkill(),
+    this.wallJumps = true,
     this.giraffeIndex = -1,
   });
 
   bool get hasGiraffe => giraffeIndex >= 0 && giraffeIndex < wallCount;
+
+  /// Zürafa yan durur, boynu kaleye yakın (iç) taraftadır: +1 sağa, -1 sola.
+  double get giraffeFacing => ballX <= 0 ? 1 : -1;
+
+  /// Zürafa boynunun x konumu (yaklaşık).
+  double get giraffeNeckX => wallPlayerX(giraffeIndex) + 0.5 * giraffeFacing;
 
   /// Barajı, topa yakın direği kapatacak biçimde yerleştirir (gerçek maçlardaki gibi).
   factory FreeKickSetup.standard({
@@ -50,6 +63,7 @@ class FreeKickSetup {
     int wallCount = 4,
     Vec3 wind = Vec3.zero,
     KeeperSkill keeper = const KeeperSkill(),
+    bool wallJumps = true,
     bool giraffe = false,
   }) {
     final side = ballX <= 0 ? -1.0 : 1.0;
@@ -63,6 +77,7 @@ class FreeKickSetup {
       wallX: wallX,
       wind: wind,
       keeper: keeper,
+      wallJumps: wallJumps,
       // Zürafa barajın kaleye en yakın (iç) ucunda durur: üstten aşırtmayı keser.
       giraffeIndex: giraffe ? (side < 0 ? wallCount - 1 : 0) : -1,
     );
@@ -77,39 +92,35 @@ class FreeKickSetup {
       wallX + (i - (wallCount - 1) / 2) * wallPlayerWidth;
 }
 
-/// Kalecinin yeteneği. Stadyumlar ilerledikçe artar.
-class KeeperSkill {
-  /// Vuruştan sonra hareket etmeden önce bekleme (sn).
-  final double reaction;
-
-  /// Yana atlama hızı (m/sn).
-  final double diveSpeed;
-
-  /// Başlangıç yerinden en fazla ne kadar uzağa atlayabilir (m).
-  final double maxDive;
-
-  /// Gövde ortasından eline kadar uzanma (m).
-  final double reach;
-
-  const KeeperSkill({
-    this.reaction = 0.32,
-    this.diveSpeed = 5.5,
-    this.maxDive = 2.2,
-    this.reach = 0.95,
-  });
-}
-
 enum Outcome { goal, saved, wall, post, miss }
 
-/// Bir atışın uçuşunu adım adım hesaplar: baraj, kaleci, direkler, file, zemin.
+/// Barajdaki oyuncunun hâli (çizim de bunu kullanır).
+enum WallPose { idle, flinch, despair, cheer }
+
+/// Topun ilk değdiği şey.
+enum Touch { none, wall, keeper, post }
+
+/// Frikiğin tüm dünyası: top, baraj, kaleci, direkler, file, zemin.
+///
+/// Her şey aynı küçük adımlarla (1/480 sn) ilerler. Top; kalecinin ve
+/// barajın kemik kapsüllerine, direklere ve fileye gerçekten çarpar.
+/// Sonuç bu çarpışmalardan çıkar, "şuraya geldiyse kurtardı say" kuralı yoktur.
 class FlightSim {
-  static const double dt = 1 / 120;
-  static const double maxTime = 4.0;
+  static const double dt = 1 / 480;
+  static const double maxTime = 5.0;
 
   final FreeKickSetup setup;
   BallState ball;
   double time = 0;
+
+  /// Vuruş yapıldı mı? (Yapılmadıysa dünya bekler: kaleci yaylanır, baraj nefes alır.)
+  bool kicked = false;
+  double _kickTime = 0;
+
   Outcome? outcome;
+  Touch firstTouch = Touch.none;
+  bool _touchedPost = false;
+  double? _deadAt;
 
   /// Gol direğe çarpıp girdiyse.
   bool offThePost = false;
@@ -117,35 +128,68 @@ class FlightSim {
   /// Gol bir "doksan"a (üst köşe) girdiyse.
   bool topCorner = false;
 
-  /// Topun geçtiği yerler (iz çizmek için).
+  /// Topun geçtiği yerler (iz çizmek için, ~120 Hz).
   final List<Vec3> trail = [];
+  double _trailTimer = 0;
 
-  // Kaleci
-  late double keeperX;
-  late final double _keeperHome;
-  double? _keeperTarget;
-  bool _keeperCorrected = false;
-  double keeperLean = 0; // -1..1 atlama yönü/miktarı (çizim için)
+  /// Topun görsel dönüş açıları (desen için).
+  double spinAngle = 0, rollAngle = 0;
 
-  FlightSim(this.setup, Shot shot)
-      : ball = BallState(
-          pos: setup.ballStart,
-          vel: shot.velocity,
-          spin: Vec3(0, shot.sideSpin, 0),
-        ) {
-    _keeperHome = (-setup.ballX * 0.12).clamp(-1.0, 1.0);
-    keeperX = _keeperHome;
+  late final Keeper keeper;
+  final List<Body> wall = [];
+  final List<Bone> posts;
+  WallPose wallPose = WallPose.idle;
+
+  /// Son çarpışmanın gücü (ses ve kıvılcım için).
+  double lastImpact = 0;
+  Vec3 lastImpactAt = Vec3.zero;
+  Touch lastImpactKind = Touch.none;
+
+  FlightSim(this.setup, [Shot? shot])
+      : ball = BallState(pos: setup.ballStart, vel: Vec3.zero),
+        posts = _posts(setup.distance) {
+    keeper = Keeper(
+      skill: setup.keeper,
+      homeX: (-setup.ballX * 0.12).clamp(-1.0, 1.0),
+      z: setup.distance - 0.45,
+    );
+    for (var i = 0; i < setup.wallCount; i++) {
+      wall.add(Body());
+    }
+    _poseWall(0);
     trail.add(ball.pos);
+    if (shot != null) kick(shot);
   }
 
-  bool get finished => time >= maxTime || (outcome != null && _settled);
-  double _settleTimer = 0;
-  bool get _settled => _settleTimer > 1.4;
+  static List<Bone> _posts(double d) {
+    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
+    const r = FreeKickSetup.postRadius;
+    return [
+      Bone(Vec3(-hw, 0, d), Vec3(-hw, gh, d), r, Part.torso),
+      Bone(Vec3(hw, 0, d), Vec3(hw, gh, d), r, Part.torso),
+      Bone(Vec3(-hw, gh, d), Vec3(hw, gh, d), r, Part.torso),
+    ];
+  }
+
+  void kick(Shot shot) {
+    kicked = true;
+    _kickTime = time;
+    ball = BallState(pos: setup.ballStart, vel: shot.velocity, spin: Vec3(0, shot.sideSpin, 0));
+    trail
+      ..clear()
+      ..add(ball.pos);
+  }
+
+  /// Vuruştan bu yana geçen süre.
+  double get flightTime => kicked ? time - _kickTime : 0;
+
+  bool get finished =>
+      kicked && (flightTime >= maxTime || (_deadAt != null && time - _deadAt! > 1.2));
 
   /// [seconds] kadar ilerletir (içeride sabit adımlarla).
   void advance(double seconds) {
     var remaining = seconds;
-    while (remaining > 1e-9 && !finished) {
+    while (remaining > 1e-9) {
       final h = math.min(dt, remaining);
       _step(h);
       remaining -= h;
@@ -154,150 +198,250 @@ class FlightSim {
 
   void _step(double h) {
     time += h;
-    if (outcome != null) _settleTimer += h;
-
-    _updateKeeper(h);
-
-    final prev = ball;
-    var next = BallPhysics.step(prev, h, wind: setup.wind);
-
-    // Baraj düzlemi.
-    if (outcome == null && setup.wallCount > 0) {
-      final wz = FreeKickSetup.wallDistance;
-      if (prev.pos.z < wz && next.pos.z >= wz) {
-        final t = (wz - prev.pos.z) / (next.pos.z - prev.pos.z);
-        final p = prev.pos.lerp(next.pos, t);
-        final inWidth = (p.x - setup.wallX).abs() <
-            setup.wallHalfWidth + BallPhysics.radius * 0.5;
-        final low = p.y - BallPhysics.radius < FreeKickSetup.wallHeight;
-        final neck = setup.hasGiraffe &&
-            (p.x - setup.wallPlayerX(setup.giraffeIndex)).abs() <
-                FreeKickSetup.giraffeNeckHalfWidth + BallPhysics.radius * 0.5 &&
-            p.y - BallPhysics.radius < FreeKickSetup.giraffeHeight;
-        if ((inWidth && low) || neck) {
-          outcome = Outcome.wall;
-          next = next.copyWith(
-            pos: Vec3(p.x, p.y, wz - 0.05),
-            vel: Vec3(next.vel.x * 0.4, next.vel.y * 0.3, -next.vel.z * 0.25),
-            spin: next.spin * 0.3,
-          );
-        }
-      }
+    if (!kicked) {
+      keeper.idle(time, h);
+      _poseWall(h);
+      return;
     }
-
-    // Kale çizgisi düzlemi.
-    final gz = setup.distance;
-    if (outcome == null && prev.pos.z < gz && next.pos.z >= gz) {
-      final t = (gz - prev.pos.z) / (next.pos.z - prev.pos.z);
-      final p = prev.pos.lerp(next.pos, t);
-      next = _atGoalLine(p, next, gz);
+    final live = outcome == null;
+    if (live) {
+      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0);
+    } else {
+      keeper.settle(flightTime, h);
     }
+    _poseWall(h);
 
-    // File: içeri giren top filede durur.
-    if (outcome == Outcome.goal && next.pos.z > gz + FreeKickSetup.netDepth) {
-      next = next.copyWith(
-        pos: Vec3(next.pos.x, next.pos.y, gz + FreeKickSetup.netDepth),
-        vel: Vec3(next.vel.x * 0.2, next.vel.y, -next.vel.z * 0.1),
-      );
-    }
-
-    // Zemin sekmesi.
-    if (next.pos.y < BallPhysics.radius) {
-      next = next.copyWith(
-        pos: Vec3(next.pos.x, BallPhysics.radius, next.pos.z),
-        vel: Vec3(next.vel.x * 0.85, -next.vel.y * 0.45, next.vel.z * 0.85),
-      );
-    }
-
-    // Kaçtıysa: kale çizgisini geçti ama gol değil.
-    if (outcome == null && next.pos.z > gz + 2) outcome = Outcome.miss;
-
+    var next = BallPhysics.step(ball, h, wind: setup.wind);
+    next = _collideBodies(next);
+    next = _collideNet(next);
+    next = _ground(next, h);
     ball = next;
-    trail.add(ball.pos);
+
+    _checkGoal();
+    _checkDead();
+    _visualSpin(h);
+
+    _trailTimer += h;
+    if (_trailTimer >= 1 / 120) {
+      _trailTimer = 0;
+      trail.add(ball.pos);
+    }
   }
 
-  BallState _atGoalLine(Vec3 p, BallState next, double gz) {
-    const r = BallPhysics.radius;
-    const hw = FreeKickSetup.goalHalfWidth;
-    const gh = FreeKickSetup.goalHeight;
-    const pr = FreeKickSetup.postRadius;
+  // ---------- Baraj ----------
 
-    final ax = p.x.abs();
-    final hitsPost = (ax - hw).abs() < r + pr && p.y < gh + r;
-    final hitsBar = (p.y - gh).abs() < r + pr && ax < hw + r;
-
-    if (hitsPost || hitsBar) {
-      // İç yarıya çarptıysa içeri, dış yarıya çarptıysa dışarı sekme.
-      final inside = hitsPost ? ax < hw : p.y < gh;
-      if (inside && !_keeperCovers(p)) {
-        outcome = Outcome.goal;
-        offThePost = true;
-        topCorner = _isTopCorner(p);
-        return next.copyWith(vel: next.vel * 0.7);
+  void _poseWall(double h) {
+    final t = flightTime;
+    final pose = _currentWallPose();
+    wallPose = pose;
+    for (var i = 0; i < setup.wallCount; i++) {
+      final x = setup.wallPlayerX(i);
+      final phase = i * 1.7;
+      // Zıplama: vuruştan kısa süre sonra, her oyuncu biraz farklı anda.
+      var lift = 0.0;
+      if (kicked && setup.wallJumps && i != setup.giraffeIndex) {
+        final tj = t - (0.14 + 0.025 * i);
+        if (tj > 0) lift = math.max(0, 2.3 * tj - 0.5 * BallPhysics.g * tj * tj);
       }
-      outcome = Outcome.post;
-      return next.copyWith(
-        pos: Vec3(p.x, p.y, gz - 0.02),
-        vel: Vec3(next.vel.x * 0.6, next.vel.y * 0.5, -next.vel.z * 0.4),
-      );
+      if (pose == WallPose.cheer) lift = 0.16 * math.sin(time * 8 + phase).abs();
+      final List<Bone> bones;
+      if (i == setup.giraffeIndex) {
+        bones = buildGiraffe(
+          Vec3(x, 0, FreeKickSetup.wallDistance),
+          sway: switch (pose) {
+            WallPose.idle => 0.08 * math.sin(time * 1.6),
+            WallPose.flinch => 0.1,
+            WallPose.cheer => 0.1 * math.sin(time * 9),
+            WallPose.despair => -0.2,
+          },
+          droop: pose == WallPose.despair ? 1 : 0,
+          hop: pose == WallPose.cheer ? 0.1 * math.sin(time * 8).abs() : 0,
+          dir: setup.giraffeFacing,
+        );
+      } else {
+        final breath = pose == WallPose.idle ? 0.01 * math.sin(time * 2.2 + phase) : 0.0;
+        bones = buildHuman(HumanPose(
+          pelvis: Vec3(x + (pose == WallPose.idle ? 0.025 * math.sin(time * 0.9 + phase) : 0),
+              0.96 + breath + lift, FreeKickSetup.wallDistance),
+          crouch: pose == WallPose.flinch ? 0.25 : 0.05,
+          arms: switch (pose) {
+            WallPose.idle || WallPose.flinch => ArmStyle.guard,
+            WallPose.despair => ArmStyle.head,
+            WallPose.cheer => ArmStyle.up,
+          },
+          headTurn: pose == WallPose.flinch ? (i.isEven ? 0.05 : -0.05) : 0,
+        ));
+      }
+      wall[i].setPose(bones, h);
     }
+  }
 
-    final inMouth = ax < hw - r && p.y < gh - r;
-    if (!inMouth) {
-      outcome = Outcome.miss;
-      return next;
+  WallPose _currentWallPose() {
+    if (!kicked) return WallPose.idle;
+    return switch (outcome) {
+      Outcome.goal => WallPose.despair,
+      Outcome.wall || Outcome.saved || Outcome.miss || Outcome.post => WallPose.cheer,
+      null => (ball.pos.z > FreeKickSetup.wallDistance - 4 &&
+              ball.pos.z < FreeKickSetup.wallDistance + 2)
+          ? WallPose.flinch
+          : WallPose.idle,
+    };
+  }
+
+  // ---------- Çarpışmalar ----------
+
+  BallState _collideBodies(BallState s) {
+    const r = BallPhysics.radius;
+    for (final post in posts) {
+      final c = sphereVsBone(s.pos, r, post);
+      if (c != null) {
+        s = _bounce(s, c, restitution: 0.62, friction: 0.1);
+        _touchedPost = true;
+        _register(Touch.post, s.pos);
+      }
     }
-    if (_keeperCovers(p)) {
-      outcome = Outcome.saved;
-      return next.copyWith(
-        pos: Vec3(p.x, p.y, gz - 0.3),
-        vel: Vec3(next.vel.x * 0.2, 2.0, -next.vel.z * 0.15),
-        spin: Vec3.zero,
-      );
+    final ck = keeper.body.touch(s.pos, r);
+    if (ck != null) {
+      // Eldiven topu daha çok emer, vücut daha çok sektirir.
+      final glove = ck.bone.part == Part.hand;
+      s = _bounce(s, ck, restitution: glove ? 0.35 : 0.5, friction: 0.3);
+      _register(Touch.keeper, s.pos);
     }
-    outcome = Outcome.goal;
-    topCorner = _isTopCorner(p);
-    return next;
+    for (final b in wall) {
+      final cw = b.touch(s.pos, r);
+      if (cw != null) {
+        s = _bounce(s, cw, restitution: 0.45, friction: 0.25);
+        _register(Touch.wall, s.pos);
+      }
+    }
+    return s;
+  }
+
+  void _register(Touch kind, Vec3 at) {
+    if (firstTouch == Touch.none && outcome == null) firstTouch = kind;
+    lastImpactKind = kind;
+    lastImpactAt = at;
+  }
+
+  /// Hareketli bir yüzeye çarpan topun sekmesi (göreli hıza göre).
+  BallState _bounce(BallState s, Contact c,
+      {required double restitution, required double friction}) {
+    final pos = s.pos + c.normal * c.depth;
+    final rel = s.vel - c.colliderVelocity;
+    final vn = rel.dot(c.normal);
+    if (vn >= 0) return s.copyWith(pos: pos);
+    final normalPart = c.normal * vn;
+    final tangent = rel - normalPart;
+    final newRel = tangent * (1 - friction) - normalPart * restitution;
+    lastImpact = math.max(lastImpact, -vn);
+    return BallState(pos: pos, vel: newRel + c.colliderVelocity, spin: s.spin * 0.4);
+  }
+
+  /// File: içeri giren topu yumuşakça tutar; dışarıdan yan fileye çarpanı sektirir.
+  BallState _collideNet(BallState s) {
+    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
+    const nd = FreeKickSetup.netDepth, r = BallPhysics.radius;
+    final d = setup.distance;
+    var p = s.pos, v = s.vel;
+    final inDepth = p.z > d && p.z < d + nd + r;
+    final inside = p.x.abs() < hw && p.y < gh;
+    if (inDepth && inside) {
+      if (p.z > d + nd - r && v.z > 0) {
+        p = Vec3(p.x, p.y, d + nd - r);
+        v = Vec3(v.x * 0.35, v.y * 0.35, -v.z * 0.12);
+      }
+      if (p.x.abs() > hw - r && v.x * p.x > 0) {
+        p = Vec3(p.x.sign * (hw - r), p.y, p.z);
+        v = Vec3(-v.x * 0.15, v.y * 0.5, v.z * 0.5);
+      }
+      if (p.y > gh - r && v.y > 0) {
+        p = Vec3(p.x, gh - r, p.z);
+        v = Vec3(v.x * 0.5, -v.y * 0.15, v.z * 0.5);
+      }
+    } else if (inDepth && p.y < gh) {
+      // Yan file dışarıdan: top dışarı seker.
+      final outside = p.x.abs() - hw;
+      if (outside > 0 && outside < r && v.x * p.x < 0) {
+        p = Vec3(p.x.sign * (hw + r), p.y, p.z);
+        v = Vec3(-v.x * 0.2, v.y * 0.5, v.z * 0.6);
+      }
+    } else if (inDepth && p.x.abs() < hw && p.y > gh && p.y < gh + r && v.y < 0) {
+      // Üst fileye üstten düşen top.
+      p = Vec3(p.x, gh + r, p.z);
+      v = Vec3(v.x * 0.6, -v.y * 0.2, v.z * 0.6);
+    }
+    return s.copyWith(pos: p, vel: v);
+  }
+
+  /// Zemin: sekme, sürtünme, yuvarlanma.
+  BallState _ground(BallState s, double h) {
+    const r = BallPhysics.radius;
+    if (s.pos.y > r) return s;
+    var v = s.vel;
+    if (v.y < -0.4) {
+      v = Vec3(v.x * 0.88, -v.y * 0.55, v.z * 0.88);
+    } else {
+      final k = math.max(0.0, 1 - 1.1 * h);
+      v = Vec3(v.x * k, 0, v.z * k);
+    }
+    return BallState(pos: s.pos.withY(r), vel: v, spin: s.spin * 0.995);
+  }
+
+  // ---------- Sonuç ----------
+
+  void _checkGoal() {
+    if (outcome != null) return;
+    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
+    const r = BallPhysics.radius;
+    final p = ball.pos;
+    // Top çizgiyi TAMAMEN geçtiyse gol.
+    if (p.z >= setup.distance + r && p.x.abs() < hw && p.y < gh) {
+      outcome = Outcome.goal;
+      offThePost = _touchedPost;
+      topCorner = _isTopCorner(_crossing());
+      _deadAt = time;
+    }
+  }
+
+  /// Topun kale çizgisini geçtiği nokta (izden).
+  Vec3 _crossing() {
+    final d = setup.distance;
+    for (var i = 1; i < trail.length; i++) {
+      if (trail[i].z >= d && trail[i - 1].z < d) {
+        final a = trail[i - 1], b = trail[i];
+        return a.lerp(b, (d - a.z) / (b.z - a.z));
+      }
+    }
+    return ball.pos;
   }
 
   static bool _isTopCorner(Vec3 p) =>
       p.y > 1.75 && p.x.abs() > FreeKickSetup.goalHalfWidth - 0.85;
 
-  bool _keeperCovers(Vec3 p) {
-    final k = setup.keeper;
-    final dx = (p.x - keeperX).abs();
-    // Ayakta: 2.25 m'ye kadar uzanır. Uzak köşeye atlarken boyu kısalır.
-    final dive = (keeperX - _keeperHome).abs() / k.maxDive; // 0..1
-    final topReach = 2.25 - 0.25 * dive;
-    return dx < k.reach && p.y < topReach;
+  void _checkDead() {
+    if (outcome != null) return;
+    final p = ball.pos, v = ball.vel;
+    final d = setup.distance;
+    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
+    final behind = p.z > d + 0.3 && !(p.x.abs() < hw && p.y < gh);
+    final wide = p.x.abs() > 25 || p.z > d + 6;
+    final bouncedBack = firstTouch != Touch.none && v.z < -0.5 && p.z < d - 0.6;
+    final stopped = v.length < 0.8 && p.y < 0.2;
+    if (behind || wide || bouncedBack || stopped || flightTime > maxTime - 0.5) {
+      outcome = switch (firstTouch) {
+        Touch.keeper => Outcome.saved,
+        Touch.wall => Outcome.wall,
+        Touch.post => Outcome.post,
+        Touch.none => Outcome.miss,
+      };
+      _deadAt = time;
+      keeper.cheering = outcome == Outcome.saved;
+    }
   }
 
-  /// Kaleci, tepki süresinden sonra topun gideceği yeri DÜZ ÇİZGİYLE tahmin eder.
-  /// Falsoyu hesaba katmaz; uçuşun ortasında bir kez düzeltme yapar.
-  /// Bu yüzden falsolu vuruşlar kaleciyi şaşırtır.
-  void _updateKeeper(double h) {
-    final k = setup.keeper;
-    if (outcome != null && outcome != Outcome.goal && outcome != Outcome.saved) {
-      return;
-    }
-    if (time < k.reaction) return;
-    final gz = setup.distance;
-    final needsPrediction = _keeperTarget == null ||
-        (!_keeperCorrected && ball.pos.z > gz * 0.6);
-    if (needsPrediction && ball.vel.z > 0.1 && ball.pos.z < gz) {
-      final tHit = (gz - ball.pos.z) / ball.vel.z;
-      final predicted = ball.pos.x + ball.vel.x * tHit;
-      if (_keeperTarget != null) _keeperCorrected = true;
-      _keeperTarget = predicted.clamp(
-        _keeperHome - k.maxDive,
-        _keeperHome + k.maxDive,
-      );
-    }
-    final target = _keeperTarget;
-    if (target == null) return;
-    final diff = target - keeperX;
-    final move = k.diveSpeed * h;
-    keeperX += diff.abs() <= move ? diff : move * diff.sign;
-    keeperLean = ((keeperX - _keeperHome) / k.maxDive).clamp(-1.0, 1.0);
+  void _visualSpin(double h) {
+    spinAngle += ball.spin.y * h;
+    final ground = Vec3(ball.vel.x, 0, ball.vel.z).length;
+    rollAngle += ground / BallPhysics.radius * h * 0.25;
   }
 }

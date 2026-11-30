@@ -40,6 +40,21 @@ Renkli, canlı bir stadyumda, parmağınla topun izleyeceği eğriyi çizersin. 
 - Çarpışmalar: baraj oyuncuları (sıçrayan kapsül şekiller), direk ve üst direk (sekme), file, kaleci elleri.
 - Fizik kodu Flame'den ayrı, saf Dart olarak yazılır, böylece `flutter test` ile birim testleri yapılabilir.
 
+### Tek dünya: görünen = çarpışan (v0.3)
+- Kaleci, baraj oyuncuları ve zürafa **kemik kapsüllerinden** oluşur (gövde, göğüs, kollar, eldivenler, bacaklar, baş). Aynı kapsüller hem fizikte çarpışır hem de ekranda 3B model olarak çizilir. Top yalnızca bir kemiğe **gerçekten değerse** kurtarılmış ya da barajdan dönmüş sayılır; "şu bölgeye geldiyse kurtardı say" kuralı yoktur.
+- Her şey 1/480 sn'lik küçük adımlarla ilerler (hızlı top ince bir kolun içinden geçmesin).
+- **Kaleci:** Tepki süresinden sonra topun gideceği yeri düz çizgiyle tahmin eder (yerçekimini bilir, falsoyu bilmez), uçuşun ortasında bir kez düzeltir. Gövdesi hedefe doğru yatarak uçar, leğeni en çok 1,7 m yana gider; kolları topa uzanır. Son anda eller topun gerçek yerine gider, ama vücut yanlış yerdeyse yetişemez. Uçuş bitince yere düşer.
+- **Baraj** vuruş anında zıplar (her oyuncu biraz farklı anda). Top barajdan sekip yine de gol olabilir.
+- **Direkler** yuvarlak borudur: top açısına göre içeri ya da dışarı seker. **File** içeri giren topu yumuşakça tutar, dışarıdan yan fileye çarpan topu sektirir. **Zemin:** sekme, sürtünme, yuvarlanma.
+- **Sonuç** çarpışmalardan çıkar: top çizgiyi tamamen geçerse gol; değilse ilk değdiği şeye göre kurtarış, baraj, direk ya da dışarı.
+- Testler: "kurtarılan her top kalecinin vücuduna değmiştir", "uçan kalecinin üstünden aşan top gol olur", "zürafa boynu aşırtmayı keser" ve diğerleri.
+
+### Kendi 3B çizicimiz (v0.3)
+- Flutter içinde, Canvas'ın üçgen çizimiyle (`drawVertices`) çalışan küçük bir 3B çizici: kapsül ve küre ağları, güneş + gökyüzü/zemin ortam ışığı, parlama, kenar ışığı, arkaya bakan yüzleri atma, parça parça derinlik sıralaması. Tek çağrıda çizilir.
+- Güneşin yere düşürdüğü gerçek gölgeler (her kemiğin gölgesi güneş yönünde yere izdüşer).
+- Çim: kodla üretilen çim dokusu, perspektifle yere döşenir; biçme şeritleri ve uzakta hafif pus.
+- Telefonda kare başı süre: hata ayıklama modunda ~6 ms (60 FPS için 16 ms yeterli).
+
 ## 4. Derinlik (4.2 "asgari işlev" reddine karşı)
 
 ### 4.0 Sezon modu: ülkeni seç, kupayı kazan (YENİ ÖNERİ, onay bekliyor)

@@ -9,6 +9,7 @@ import '../physics/vec3.dart';
 import 'inkick_game.dart';
 import 'kits.dart';
 import 'projector.dart';
+import 'scene3d.dart';
 
 /// Arka plan: gökyüzü, tribün, hareketli seyirciler, panolar, çim, çizgiler.
 ///
@@ -20,6 +21,7 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
   static const crowdGroups = 4;
 
   Camera? _builtFor;
+  bool _builtWithGrass = false;
   Picture? _back, _front;
   final List<Picture> _calm = [], _wild = [];
   double _crowdPpm = 20;
@@ -41,7 +43,8 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
       _calm.add(_record((c) => _paintCrowd(c, cam, s, size, g, wild: false)));
       _wild.add(_record((c) => _paintCrowd(c, cam, s, size, g, wild: true)));
     }
-    _front = _record((c) => _paintFront(c, cam, s, size));
+    _front = _record((c) => _paintFront(c, cam, s, size, game.grass));
+    _builtWithGrass = game.grass != null;
     final standZ = s.distance + _standGap;
     _crowdPpm = cam.pixelsPerMeter(Vec3(0, _baseY, standZ + 6));
     final bottom = cam.project(Vec3(0, _baseY, standZ)).dy;
@@ -139,7 +142,9 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
   @override
   void render(Canvas canvas) {
     final cam = game.camera3d;
-    if (!identical(cam, _builtFor) || _back == null) _rebuild(cam);
+    if (!identical(cam, _builtFor) || _back == null || (!_builtWithGrass && game.grass != null)) {
+      _rebuild(cam);
+    }
 
     canvas.drawPicture(_back!);
     final energy = game.crowdEnergy;
@@ -241,8 +246,6 @@ const _halfX = 45.0;
 // Renkler (güneşli öğleden sonra).
 const _skyTop = Color(0xFF2E7BD6);
 const _skyLow = Color(0xFFA8DBF7);
-const _grassA = Color(0xFF3E9F3B);
-const _grassB = Color(0xFF4DB246);
 
 void _paintBack(Canvas c, Camera cam, FreeKickSetup s, Size size) {
   final pr = Projector(cam);
@@ -368,10 +371,9 @@ void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group, {r
   }
 }
 
-void _paintFront(Canvas c, Camera cam, FreeKickSetup s, Size size) {
+void _paintFront(Canvas c, Camera cam, FreeKickSetup s, Size size, Image? grass) {
   final pr = Projector(cam);
   final d = s.distance;
-  final w = size.width, h = size.height;
   final standZ = d + _standGap;
 
   // Tribünün ön duvarı.
@@ -379,34 +381,12 @@ void _paintFront(Canvas c, Camera cam, FreeKickSetup s, Size size) {
     Vec3(-_halfX, 0, standZ), Vec3(_halfX, 0, standZ), Vec3(_halfX, _baseY, standZ), Vec3(-_halfX, _baseY, standZ),
   ], Paint()..color = const Color(0xFF1E2740));
 
-  // Çim: taban, sonra biçme şeritleri.
-  final nearZ = cam.pos.z + 1;
-  pr.fillPolygon(c, [
-    Vec3(-60, 0, nearZ), Vec3(60, 0, nearZ), Vec3(60, 0, standZ), Vec3(-60, 0, standZ),
-  ], Paint()..color = _grassA);
-  final stripe = Paint()..color = _grassB;
-  const band = 4.0;
-  for (var z = d - band * 12; z < d + 6; z += band * 2) {
-    final z0 = math.max(z, nearZ), z1 = math.min(z + band, d + 6);
-    if (z1 <= z0) continue;
-    pr.fillPolygon(c, [
-      Vec3(-60, 0, z0), Vec3(60, 0, z0), Vec3(60, 0, z1), Vec3(-60, 0, z1),
-    ], stripe);
-  }
+  // Dokulu, şeritli çim.
+  paintGrass(c, cam, grass, cam.pos.z + 0.8, standZ, d - 48, d + 6);
+  // Panoların arkasındaki koyu şerit (gölgede kalan çim).
   pr.fillPolygon(c, [
     Vec3(-60, 0, d + 5.5), Vec3(60, 0, d + 5.5), Vec3(60, 0, standZ), Vec3(-60, 0, standZ),
-  ], Paint()..color = const Color(0xFF2E7A33));
-  final goalRow = cam.project(Vec3(0, 0, d + 6)).dy;
-  c.drawRect(
-    Rect.fromLTRB(0, goalRow, w, h),
-    Paint()
-      ..shader = Gradient.linear(
-        Offset(0, goalRow),
-        Offset(0, h),
-        [const Color(0x33002200), const Color(0x00000000), const Color(0x1AFFFFAA)],
-        [0, 0.5, 1],
-      ),
-  );
+  ], Paint()..color = const Color(0xB0123A16));
 
   // Saha çizgileri.
   final line = Paint()..color = const Color(0xEEFFFFFF);

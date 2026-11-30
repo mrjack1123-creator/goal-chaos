@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inkick/physics/ball.dart';
+import 'package:inkick/physics/body.dart';
 import 'package:inkick/physics/camera.dart';
 import 'package:inkick/physics/free_kick.dart';
 import 'package:inkick/physics/shot_fitter.dart';
@@ -125,7 +126,7 @@ void main() {
 
   group('Uçuş ve sonuç', () {
     Outcome run(FreeKickSetup setup, Shot shot) {
-      final sim = FlightSim(setup, shot)..advance(4);
+      final sim = FlightSim(setup, shot)..advance(5);
       return sim.outcome!;
     }
 
@@ -165,15 +166,52 @@ void main() {
       expect(run(setup, shot), Outcome.saved);
     });
 
+    test('kurtarılan her top kalecinin vücuduna gerçekten değmiştir', () {
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      var saves = 0, goals = 0;
+      for (var x = -3.4; x <= 3.4; x += 0.85) {
+        for (var y = 0.3; y <= 2.3; y += 0.5) {
+          final shot = ShotFitter.aimAt(setup, Vec3(x, y, 22), speed: 24);
+          final sim = FlightSim(setup, shot);
+          var closest = double.infinity;
+          while (sim.outcome == null && sim.flightTime < 5) {
+            sim.advance(1 / 480);
+            for (final b in sim.keeper.body.bones) {
+              final c = sphereVsBone(sim.ball.pos, 0.11 + 0.02, b);
+              if (c != null) closest = 0;
+            }
+          }
+          if (sim.outcome == Outcome.saved) {
+            saves++;
+            expect(closest, 0, reason: 'hedef ($x, $y) temassız kurtarıldı');
+          }
+          if (sim.outcome == Outcome.goal) goals++;
+        }
+      }
+      // Kaleci ne her şeyi kurtarmalı ne de hiçbir şeyi.
+      expect(saves, greaterThan(3));
+      expect(goals, greaterThan(5));
+    });
+
+    test('uçan kalecinin üstünden aşan top gol olur', () {
+      // Kaleci sola uçar; top onun eli yetişmeyecek kadar yüksekten köşeye gider.
+      final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      final shot = ShotFitter.aimAt(setup, const Vec3(-3.2, 2.2, 22), speed: 26);
+      final sim = FlightSim(setup, shot)..advance(5);
+      expect(sim.outcome, Outcome.goal);
+      expect(sim.keeper.diving, isTrue);
+    });
+
     test('zürafa boynu barajın üstünden aşan topu keser', () {
-      final normal = FreeKickSetup.standard(ballX: 0, wallCount: 4);
-      final boss = FreeKickSetup.standard(ballX: 0, wallCount: 4, giraffe: true);
-      final gx = boss.wallPlayerX(boss.giraffeIndex);
+      final normal = FreeKickSetup.standard(ballX: 0, wallCount: 4, wallJumps: false);
+      final boss =
+          FreeKickSetup.standard(ballX: 0, wallCount: 4, giraffe: true, wallJumps: false);
+      final gx = boss.giraffeNeckX;
       // Zürafanın tam üstünden, baraj boyunu (1.85 m) aşacak kadar yüksek top.
       final target = Vec3(gx * 22 / FreeKickSetup.wallDistance, 2.2, 22);
       final shot = ShotFitter.aimAt(normal, target);
       final atWall = FlightSim(normal, shot)..advance(0.6);
-      expect(atWall.outcome, isNot(Outcome.wall));
+      expect(atWall.firstTouch, Touch.none);
       expect(run(boss, shot), Outcome.wall);
     });
 

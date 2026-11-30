@@ -22,6 +22,17 @@ class Vec3 {
       );
 
   double get length => math.sqrt(x * x + y * y + z * z);
+  double get lengthSquared => x * x + y * y + z * z;
+
+  /// Birim vektör (uzunluk 0 ise sıfır döner).
+  Vec3 get normalized {
+    final l = length;
+    return l < 1e-12 ? Vec3.zero : Vec3(x / l, y / l, z / l);
+  }
+
+  double distanceTo(Vec3 o) => (this - o).length;
+
+  Vec3 withY(double ny) => Vec3(x, ny, z);
 
   Vec3 lerp(Vec3 o, double t) =>
       Vec3(x + (o.x - x) * t, y + (o.y - y) * t, z + (o.z - z) * t);

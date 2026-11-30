@@ -12,10 +12,11 @@ import '../physics/camera.dart';
 import '../physics/free_kick.dart';
 import '../physics/shot_fitter.dart';
 import '../physics/vec3.dart';
-import 'figures.dart';
+import '../render3d/renderer.dart';
 import 'hype_banner.dart';
 import 'kits.dart';
 import 'projector.dart';
+import 'scene3d.dart';
 import 'scoring.dart';
 import 'sketch.dart';
 import 'stadium.dart';
@@ -30,7 +31,14 @@ class InkickGame extends FlameGame {
   late Camera camera3d;
 
   Phase phase = Phase.aiming;
-  FlightSim? sim;
+  /// Frikiğin dünyası: vuruştan önce de yaşar (kaleci yaylanır, baraj nefes alır).
+  late FlightSim pitch = FlightSim(setup);
+
+  /// Vuruş yapıldıysa dünya, yapılmadıysa null.
+  FlightSim? get sim => pitch.kicked ? pitch : null;
+
+  /// Çim dokusu (açılışta bir kez üretilir).
+  Image? grass;
   final List<Offset> stroke = [];
   double _resultTimer = 0;
 
@@ -78,6 +86,7 @@ class InkickGame extends FlameGame {
 
   @override
   Future<void> onLoad() async {
+    grass = await makeGrassTexture();
     add(StadiumBackdrop());
     add(PitchView());
     add(celebration = Celebration());
@@ -100,7 +109,7 @@ class InkickGame extends FlameGame {
       stroke.clear();
       return;
     }
-    sim = FlightSim(setup, shot);
+    pitch.kick(shot);
     _lastShot = shot;
     powerShot = power;
     if (power) {
@@ -126,7 +135,7 @@ class InkickGame extends FlameGame {
       wallKit = Kit.samples[_rng.nextInt(Kit.samples.length)];
       camera3d = Camera.forSetup(setup, size.x, size.y);
     }
-    sim = null;
+    pitch = FlightSim(setup);
     goalTime = null;
     stroke.clear();
     phase = Phase.aiming;
@@ -138,15 +147,14 @@ class InkickGame extends FlameGame {
     clock += dt;
     shake = math.max(0, shake - dt * 30);
     _burst = math.max(0, _burst - dt * 0.22);
-    final s = sim;
-    if (s == null) return;
+    pitch.advance(math.min(dt, 0.1));
+    final s = pitch;
+    if (!s.kicked) return;
     if (phase == Phase.flying) {
-      s.advance(math.min(dt, 0.25));
       // Top kaleye yaklaşırken tribün heyecanlanır.
       if (s.ball.pos.z > setup.distance * 0.6) _burst = math.max(_burst, 0.15);
       if (s.outcome != null) _onOutcome(s);
     } else if (phase == Phase.result) {
-      s.advance(math.min(dt, 0.25));
       _resultTimer += dt;
       final wait = s.outcome == Outcome.goal ? HypeBanner.duration : 2.2;
       if (_resultTimer > wait) {
@@ -247,24 +255,51 @@ class PitchView extends PositionComponent
   @override
   void render(Canvas canvas) {
     final pr = Projector(cam);
-    final d = setup.distance;
-    final ballPos = game.sim?.ball.pos ?? setup.ballStart;
+    final w = game.pitch;
+    final r3 = Renderer3D(cam);
 
-    // Uzaktan yakına sırala (ressam yöntemi).
-    final layers = <(double, void Function())>[
-      (d + FreeKickSetup.netDepth, () => _drawNet(canvas, pr)),
-      (d, () => _drawGoalFrame(canvas, pr)),
-      (d - 0.3, () => _drawKeeper(canvas, pr)),
-      (FreeKickSetup.wallDistance, () => _drawWall(canvas, pr)),
-      (ballPos.z, () {
-        _drawTrail(canvas, pr);
-        _drawBall(canvas, pr, ballPos);
-      }),
-    ]..sort((a, b) => b.$1.compareTo(a.$1));
-    for (final l in layers) {
-      l.$2();
+    // 1) Güneşin yere düşürdüğü gölgeler (hepsi tek yolda: üst üste binince koyulaşmaz).
+    canvas.saveLayer(null, Paint()..color = const Color(0x66000000));
+    final ink = Paint()
+      ..color = const Color(0xFF0B2A0B)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6);
+    for (final b in [...w.posts, ...w.keeper.body.bones, for (final p in w.wall) ...p.bones]) {
+      canvas.drawPath(r3.shadowOf(b.a, b.b, b.r), ink);
     }
+    canvas.drawPath(r3.shadowOf(w.ball.pos, w.ball.pos, BallPhysics.radius), ink);
+    canvas.restore();
+
+    // 2) File ve iz.
+    _drawNet(canvas, pr);
+    _drawTrail(canvas, pr);
+
+    // 3) 3B modeller: direkler, kaleci, baraj, top. Hepsi birlikte derinliğe göre sıralanır.
+    drawPosts(r3, w.posts);
+    drawHuman(r3, w.keeper.body.bones, Look.keeperLook);
+    for (var i = 0; i < w.wall.length; i++) {
+      if (i == setup.giraffeIndex) {
+        drawGiraffe(r3, w.wall[i].bones, game.wallKit);
+      } else {
+        drawHuman(r3, w.wall[i].bones, Look.forWall(game.wallKit, i));
+      }
+    }
+    final fire = game.adrenalineReady || (game.powerShot && game.phase == Phase.flying);
+    drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle, fire: fire);
+    r3.flush(canvas);
+    if (fire) _drawFireGlow(canvas, pr, w.ball.pos);
+
     _drawStroke(canvas);
+  }
+
+  /// Adrenalin: topun etrafında alev gibi parıltı.
+  void _drawFireGlow(Canvas c, Projector pr, Vec3 pos) {
+    final r = BallPhysics.radius * pr.ppm(pos);
+    final pulse = 0.75 + 0.25 * math.sin(game.clock * 12);
+    final cpos = pr.project(pos);
+    c.drawCircle(cpos, r * 2.4 * pulse, Paint()
+      ..color = const Color(0x66FF5A1F)
+      ..blendMode = BlendMode.plus
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.9 + 2));
   }
 
   /// File: gol olunca topun çarptığı yerde dışarı doğru dalgalanır.
@@ -334,92 +369,6 @@ class PitchView extends PositionComponent
     }
   }
 
-  void _drawGoalFrame(Canvas c, Projector pr) {
-    final d = setup.distance;
-    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
-    final ppm = pr.ppm(Vec3(0, 0, d));
-    final wPost = 0.12 * ppm;
-
-    // Kalenin yerdeki gölgesi.
-    pr.fillPolygon(c, [
-      Vec3(-hw, 0, d + 0.05), Vec3(hw, 0, d + 0.05), Vec3(hw + 0.3, 0, d + 0.9), Vec3(-hw + 0.3, 0, d + 0.9),
-    ], Paint()..color = const Color(0x22000000));
-
-    final a = pr.project(Vec3(-hw, 0, d));
-    final b = pr.project(Vec3(-hw, gh, d));
-    final e = pr.project(Vec3(hw, gh, d));
-    final f = pr.project(Vec3(hw, 0, d));
-    final frame = Path()
-      ..moveTo(a.dx, a.dy)
-      ..lineTo(b.dx, b.dy)
-      ..lineTo(e.dx, e.dy)
-      ..lineTo(f.dx, f.dy);
-    final p = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.butt;
-    c.drawPath(frame, p
-      ..color = const Color(0xFF8A939C)
-      ..strokeWidth = wPost + 2);
-    c.drawPath(frame, p
-      ..color = const Color(0xFFF4F6F8)
-      ..strokeWidth = wPost);
-    c.drawPath(frame.shift(Offset(-wPost * 0.2, -wPost * 0.2)), p
-      ..color = const Color(0xFFFFFFFF)
-      ..strokeWidth = wPost * 0.3);
-  }
-
-  void _drawKeeper(Canvas c, Projector pr) {
-    final sim = game.sim;
-    final kx = sim?.keeperX ?? (-setup.ballX * 0.12).clamp(-1.0, 1.0);
-    final out = sim?.outcome;
-    drawKeeper(
-      c,
-      pr,
-      x: kx,
-      z: setup.distance - 0.3,
-      lean: sim?.keeperLean ?? 0,
-      time: game.clock,
-      ready: sim == null || (sim.time < setup.keeper.reaction && out == null),
-      cheer: out == Outcome.saved || out == Outcome.wall || out == Outcome.miss,
-    );
-  }
-
-  /// Barajın o anki duruşu.
-  WallPose _wallPose() {
-    final sim = game.sim;
-    if (sim == null) return WallPose.idle;
-    return switch (sim.outcome) {
-      Outcome.goal => WallPose.despair,
-      Outcome.wall || Outcome.saved || Outcome.miss || Outcome.post => WallPose.cheer,
-      null => (sim.ball.pos.z > FreeKickSetup.wallDistance - 4 &&
-              sim.ball.pos.z < FreeKickSetup.wallDistance + 2)
-          ? WallPose.flinch
-          : WallPose.idle,
-    };
-  }
-
-  void _drawWall(Canvas c, Projector pr) {
-    const wz = FreeKickSetup.wallDistance;
-    // Kameraya uzak olandan yakına çiz.
-    final order = List.generate(setup.wallCount, (i) => i)
-      ..sort((a, b) => cam
-          .toCamera(Vec3(setup.wallPlayerX(b), 0, wz))
-          .z
-          .compareTo(cam.toCamera(Vec3(setup.wallPlayerX(a), 0, wz)).z));
-    final pose = _wallPose();
-    for (final i in order) {
-      if (i == setup.giraffeIndex) {
-        drawGiraffe(c, pr, Vec3(setup.wallPlayerX(i), 0, wz), game.wallKit,
-            time: game.clock, pose: pose);
-        continue;
-      }
-      drawWallPlayer(c, pr, Vec3(setup.wallPlayerX(i), 0, wz),
-          FreeKickSetup.wallHeight, game.wallKit, i,
-          time: game.clock, pose: pose);
-    }
-  }
-
   /// Topun arkasında parlayan, gittikçe incelen iz.
   void _drawTrail(Canvas c, Projector pr) {
     final sim = game.sim;
@@ -446,71 +395,6 @@ class PitchView extends PositionComponent
             : Color.fromRGBO(255, 255, 230, 0.7 * t)
         ..strokeWidth = w * 0.45);
     }
-  }
-
-  /// Kendi top desenimiz: turuncu ve lacivert kavisli paneller.
-  void _drawBall(Canvas c, Projector pr, Vec3 pos) {
-    final ppm = pr.ppm(pos);
-    final r = BallPhysics.radius * ppm;
-
-    // Adrenalin hazırken ya da füze şutta topun etrafı alev gibi parlar.
-    if (game.adrenalineReady || (game.powerShot && game.phase == Phase.flying)) {
-      final pulse = 0.75 + 0.25 * math.sin(game.clock * 12);
-      final cpos = pr.project(pos);
-      c.drawCircle(cpos, r * 2.4 * pulse, Paint()
-        ..color = const Color(0x88FF5A1F)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.9 + 2));
-      c.drawCircle(cpos, r * 1.6, Paint()
-        ..color = const Color(0x66FFD23F)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.5 + 1));
-    }
-
-    // Gölge: top yükseldikçe büyür ve solar.
-    final ground = pr.project(Vec3(pos.x, 0, pos.z));
-    final h = (pos.y - BallPhysics.radius).clamp(0.0, 4.0);
-    final sr = r * (1 + h * 0.25);
-    c.drawOval(
-      Rect.fromCenter(center: ground, width: sr * 2.1, height: sr * 0.7),
-      Paint()
-        ..color = Color.fromRGBO(0, 0, 0, 0.38 * (1 - h / 5))
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.5 + h),
-    );
-
-    final center = pr.project(pos);
-    final circle = Rect.fromCircle(center: center, radius: r);
-    c.save();
-    c.clipPath(Path()..addOval(circle));
-    c.drawCircle(center, r, Paint()..color = const Color(0xFFFFFFFF));
-    final sim = game.sim;
-    final spin = sim == null ? 0.0 : sim.time * (sim.ball.spin.y * 0.25 + 9);
-    const colors = [Color(0xFFFF6A00), Color(0xFF1E3A8A), Color(0xFFFF6A00)];
-    for (var k = 0; k < 3; k++) {
-      final a = spin + k * 2 * math.pi / 3;
-      final pc = center + Offset(math.cos(a), math.sin(a) * 0.8) * (r * 0.62);
-      c.drawOval(
-        Rect.fromCenter(center: pc, width: r * 0.8, height: r * 0.55),
-        Paint()..color = colors[k],
-      );
-    }
-    // Küresel gölgelendirme ve parlama.
-    c.drawCircle(
-      center,
-      r,
-      Paint()
-        ..shader = Gradient.radial(
-          center.translate(-r * 0.35, -r * 0.4),
-          r * 1.5,
-          [const Color(0x00000000), const Color(0x22000000), const Color(0x88000000)],
-          [0, 0.55, 1],
-        ),
-    );
-    c.restore();
-    c.drawCircle(center.translate(-r * 0.35, -r * 0.4), r * 0.22,
-        Paint()..color = const Color(0xAAFFFFFF)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.1 + 0.5));
-    c.drawCircle(center, r, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(0.8, r * 0.06)
-      ..color = const Color(0x55000000));
   }
 
   /// Parmakla çizilen, ışıldayan eğri. Ucunda hedef halkası.
