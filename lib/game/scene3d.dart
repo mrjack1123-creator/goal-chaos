@@ -98,17 +98,20 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
     ts(0.515, 0.08, 0.068, trim),
   // Gövde, kollar ve bacaklardan önce çizilir: derinlikleri çok yakınken sıranın
   // kareden kareye değişip titremesini önler (uzuvlar gövdenin önünde kalır).
-  ], exponent: 2.4, gloss: 0.14, zBias: -0.12);
+  ], exponent: 2.4, gloss: 0.14, zBias: -0.5);
   // Boyun.
   final neckA = pelvis + up * (0.49 * k), neckB = bones[1].b;
   final nf = up.cross(sideUp).normalized;
   r.loft([
     LoftSection(neckA, sideUp, nf, 0.056 * k, 0.058 * k, skin),
     LoftSection(neckB, sideUp, nf, 0.05 * k, 0.054 * k, skin),
-  ], gloss: 0.2);
+  ], gloss: 0.2, zBias: -1.0);
 
   // ---- Kollar ----
   final shMid = shBar.a.lerp(shBar.b, 0.5);
+  // Derinlik buffer'ı yok: gövdenin içine giren parçalar (üst kol, uyluk, boyun kökü)
+  // ÖNCE çizilir, gövde onları örter. Ön kol ve el gövdenin önündeyse SONRA çizilir.
+  final torsoDepth = r.cam.toCamera(pelvis + up * (0.25 * k)).z;
   void arm(Bone upper, Bone lower, Bone hand) {
     final s = upper.a, e = upper.b, h = lower.b;
     final inward = (shMid - s).normalized;
@@ -135,25 +138,30 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
       at(s.lerp(e, 0.56), a1, 0.052, 0.05, sleeve),
       at(s.lerp(e, 0.8), a1, 0.047, 0.045, sleeve),
       at(e, ae, 0.042, 0.042, sleeve), // dirsek
+    ], gloss: 0.16, capStart: false, zBias: -1.0);
+    final front = r.cam.toCamera(e.lerp(h, 0.5)).z < torsoDepth - 0.03;
+    final lowBias = front ? 0.0 : -1.0;
+    r.loft([
+      at(e, ae, 0.042, 0.042, sleeve),
       at(e.lerp(h, 0.3), a2, 0.047, 0.04, sleeve), // ön kol kası
       at(e.lerp(h, 0.72), a2, 0.036, 0.03, sleeve),
       at(e.lerp(h, 0.72), a2, 0.036, 0.03, look.keeper ? const Color(0xFFF4F4F4) : sleeve),
       at(e.lerp(h, 0.95), a2, 0.031, 0.025, look.keeper ? const Color(0xFFF4F4F4) : skin), // bilek
-    ], gloss: 0.16, capStart: false);
+    ], gloss: 0.16, capStart: false, zBias: lowBias);
     // El: kaleci eldiveni büyük ve iki renkli; oyuncu eli küçük.
     final hp = hand.a;
     if (look.keeper) {
       r.capsule(hp - a2 * 0.02, hp + a2 * 0.06, 0.07 * k, (n, p) => n.dot(a2) > 0.3 || n.z < -0.25
           ? const Color(0xFFF4F4F4)
           : const Color(0xFFFF7A1A),
-          rb: 0.06 * k, gloss: 0.25);
+          rb: 0.06 * k, gloss: 0.25, zBias: lowBias);
     } else {
       // El: bilekten parmak uçlarına yassı, eldiven biçimli (topak değil).
       r.loft([
         at(hp - a2 * 0.005, a2, 0.03, 0.024, skin),
         at(hp + a2 * 0.045, a2, 0.043, 0.024, skin),
         at(hp + a2 * 0.09, a2, 0.034, 0.018, skin),
-      ], gloss: 0.22);
+      ], gloss: 0.22, zBias: lowBias);
     }
   }
 
@@ -183,6 +191,9 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
       at(hp.lerp(kn, 0.47), a1, 0.08, 0.078, skin),
       at(hp.lerp(kn, 0.8), a1, 0.066, 0.064, skin),
       at(kn, ak, 0.055, 0.058, skin), // diz
+    ], gloss: 0.15, capStart: false, zBias: -1.0);
+    r.loft([
+      at(kn, ak, 0.055, 0.058, skin),
       at(kn.lerp(an, 0.08), a2, 0.055, 0.057, skin, back: 0.003),
       at(kn.lerp(an, 0.08), a2, 0.057, 0.059, trim, back: 0.003), // çorap bandı
       at(kn.lerp(an, 0.14), a2, 0.058, 0.061, trim, back: 0.006),
