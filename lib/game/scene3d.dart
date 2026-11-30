@@ -544,19 +544,19 @@ void _fingers(Renderer3D r, Vec3 wrist, Vec3 dir, Color skin,
   final zAx = d.cross(yAx).normalized;
   final palm = wrist + d * 0.04;
   final ca = keeper ? const Color(0xFFF4F4F4) : skin;
-  r.capsule(wrist, palm, 0.034, null, color: keeper ? const Color(0xFFFF7A1A) : skin, rb: 0.038, gloss: 0.22);
+  r.capsule(wrist, palm, 0.05, null, color: keeper ? const Color(0xFFFF7A1A) : skin, rb: 0.058, gloss: 0.22);
   // Dört parmak: yandan başlayıp uzanır (serçe en dış, orta en uzun).
   const offsets = [0.024, 0.008, -0.009, -0.024];
   const lens = [0.068, 0.088, 0.084, 0.064];
   for (var i = 0; i < 4; i++) {
     final base = palm + yAx * offsets[i] * side;
     final tipP = base + d * lens[i];
-    r.capsule(base, tipP, 0.0105, null, color: ca, rb: 0.009, gloss: 0.22);
+    r.capsule(base, tipP, 0.017, null, color: ca, rb: 0.014, gloss: 0.22);
   }
   // Başparmak: avucun yanından ve hafif öne.
   final thumbBase = palm - yAx * 0.028 * side + zAx * 0.01;
   final thumbTip = thumbBase - yAx * 0.03 * side + d * 0.04;
-  r.capsule(thumbBase, thumbTip, 0.0115, null, color: ca, rb: 0.0095, gloss: 0.22);
+  r.capsule(thumbBase, thumbTip, 0.018, null, color: ca, rb: 0.015, gloss: 0.22);
 }
 
 /// Saç: kafanın üstünü saran kabuk, kenarları dağınık tutamlarla, karakter başına farklı.
