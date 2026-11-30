@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flame/text.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/painting.dart' show TextStyle, FontWeight, Shadow;
 
 import '../physics/ball.dart';
@@ -37,8 +38,9 @@ class InkickGame extends FlameGame {
   /// Vuruş yapıldıysa dünya, yapılmadıysa null.
   FlightSim? get sim => pitch.kicked ? pitch : null;
 
-  /// Çim dokusu (açılışta bir kez üretilir).
+  /// Çim ve zürafa postu dokuları (açılışta bir kez üretilir).
   Image? grass;
+  Image? giraffeHide;
   final List<Offset> stroke = [];
   double _resultTimer = 0;
 
@@ -87,6 +89,7 @@ class InkickGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     grass = await makeGrassTexture();
+    giraffeHide = await makeGiraffeTexture();
     add(StadiumBackdrop());
     add(PitchView());
     add(celebration = Celebration());
@@ -279,18 +282,44 @@ class PitchView extends PositionComponent
     drawHuman(r3, w.keeper.body.bones, Look.keeperLook);
     for (var i = 0; i < w.wall.length; i++) {
       if (i == setup.giraffeIndex) {
-        drawGiraffe(r3, w.wall[i].bones, game.wallKit);
+        drawGiraffe(r3, w.wall[i].bones, game.wallKit, hide: game.giraffeHide);
       } else {
         drawHuman(r3, w.wall[i].bones, Look.forWall(game.wallKit, i));
       }
     }
     final fire = game.adrenalineReady || (game.powerShot && game.phase == Phase.flying);
     drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle, fire: fire);
-    r3.flush(canvas);
+    _flush3D(canvas, r3);
     if (fire) _drawFireGlow(canvas, pr, w.ball.pos);
     _drawVignette(canvas);
 
     _drawStroke(canvas);
+  }
+
+  /// Kenar yumuşatma: tarayıcıda (ve istenirse) 3B modeller [ssaa] kat büyük bir
+  /// resme çizilip küçültülür; üçgen kenarlarındaki tırtıklar kaybolur.
+  /// Telefonda çizim motoru kenarları zaten yumuşattığı için gerekmez.
+  static bool supersample = kIsWeb;
+
+  void _flush3D(Canvas canvas, Renderer3D r3) {
+    if (!supersample) {
+      r3.flush(canvas);
+      return;
+    }
+    final dpr = PlatformDispatcher.instance.views.isEmpty
+        ? 1.0
+        : PlatformDispatcher.instance.views.first.devicePixelRatio;
+    final k = math.min(3.0, 2 * dpr);
+    final w = (game.size.x * k).ceil(), h = (game.size.y * k).ceil();
+    final rec = PictureRecorder();
+    final c = Canvas(rec)..scale(k);
+    r3.flush(c);
+    final pic = rec.endRecording();
+    final img = pic.toImageSync(w, h);
+    pic.dispose();
+    canvas.drawImageRect(img, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+        Rect.fromLTWH(0, 0, game.size.x, game.size.y), Paint()..filterQuality = FilterQuality.medium);
+    img.dispose();
   }
 
   /// Ekran kenarlarında hafif mor kararma: gözü ortaya çeker.

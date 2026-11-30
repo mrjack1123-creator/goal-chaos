@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
@@ -51,6 +52,7 @@ enum HairStyle { short, buzz, long, bald, curly }
 void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
   final kit = look.kit, trim = kit.trim;
   var mainTorso = true;
+  r.beginGroup();
   for (final b in bones) {
     // Yüz ve saç ayrıntıları.
     switch (b.part) {
@@ -76,7 +78,7 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
     var gloss = 0.16;
     Albedo? albedo;
     Color? color;
-    var bands = 1;
+    var cuts = const <double>[];
     switch (b.part) {
       case Part.head:
         final up = l2 < 1e-9 ? const Vec3(0, 1, 0) : ab.normalized;
@@ -111,12 +113,12 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
           color = kit.shirt;
         } else {
           albedo = (n, p) => along(p) > 0.82 ? trim : kit.shirt;
-          bands = 4;
+          cuts = const [0.82];
         }
       case Part.forearm:
         if (look.keeper) {
           albedo = (n, p) => along(p) > 0.86 ? const Color(0xFFF4F4F4) : kit.shirt;
-          bands = 4;
+          cuts = const [0.86];
         } else {
           color = look.skin;
           gloss = 0.24;
@@ -131,7 +133,7 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
             if (t < 0.55) return trim;
             return look.skin;
           };
-          bands = 7;
+          cuts = const [0.5, 0.55];
         } else {
           color = kit.shorts;
         }
@@ -142,7 +144,7 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
           if (t > 0.9) return look.boots; // bilek: krampon yakası
           return kit.socks;
         };
-        bands = 6;
+        cuts = const [0.1, 0.9];
       case Part.neck:
         color = look.skin;
         gloss = 0.24;
@@ -150,8 +152,9 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
         color = kit.shirt;
     }
     r.capsule(b.a, b.b, b.r, albedo,
-        color: color, rb: b.rb, flat: b.flat, gloss: gloss, bands: bands, ink: !b.cosmetic);
+        color: color, rb: b.rb, flat: b.flat, gloss: gloss, cuts: cuts, ink: !b.cosmetic);
   }
+  r.endGroup();
 }
 
 /// Baş: yüz kameraya (−z) bakar. Normal başın kendi eksenine çevrilir,
@@ -176,61 +179,95 @@ Color _headColor(Vec3 n, Vec3 up, Look look) {
   return look.hair;
 }
 
-/// Boss troll zürafa: gerçek zürafa gibi krem çizgilerle ayrılmış kahverengi
-/// lekeler, gövdede takım renginde kuşak, kocaman çizgi film gözleri.
-void drawGiraffe(Renderer3D r, List<Bone> bones, Kit kit) {
-  const cream = Color(0xFFF6DFA4), patch = Color(0xFFC9762A), patchDark = Color(0xFF9C5419);
-  Color reticulated(Vec3 n, Vec3 p) {
-    // Hücresel desen: en yakın iki "leke merkezi" arasındaki fark küçükse krem çizgi.
-    const cell = 0.22;
-    final gx = (p.x / cell).floor(), gy = (p.y / cell).floor(), gz = (p.z / cell).floor();
-    var d1 = 9.0, d2 = 9.0, id = 0;
-    for (var i = -1; i <= 1; i++) {
+/// Zürafa postu dokusu: krem çizgilerle ayrılmış kahverengi lekeler.
+/// Dikişsiz döşenir (kenarlar birbirine uyar); açılışta bir kez üretilir.
+Future<Image> makeGiraffeTexture() {
+  const size = 256, cells = 7;
+  final rng = math.Random(9);
+  // Leke merkezleri (döşenebilir ızgara).
+  final fx = List.generate(cells * cells, (_) => rng.nextDouble());
+  final fy = List.generate(cells * cells, (_) => rng.nextDouble());
+  final tone = List.generate(cells * cells, (_) => rng.nextDouble());
+  final px = Uint8List(size * size * 4);
+  const cell = size / cells;
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      final gx = (x / cell).floor(), gy = (y / cell).floor();
+      var d1 = 1e9, d2 = 1e9, best = 0;
       for (var j = -1; j <= 1; j++) {
-        for (var k = -1; k <= 1; k++) {
-          final cx = gx + i, cy = gy + j, cz = gz + k;
-          final h = (cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791);
-          final fx = (cx + ((h & 255) / 255)) * cell;
-          final fy = (cy + (((h >> 8) & 255) / 255)) * cell;
-          final fz = (cz + (((h >> 16) & 255) / 255)) * cell;
-          final d = (p.x - fx) * (p.x - fx) + (p.y - fy) * (p.y - fy) + (p.z - fz) * (p.z - fz);
+        for (var i = -1; i <= 1; i++) {
+          final cx = gx + i, cy = gy + j;
+          final id = ((cy % cells + cells) % cells) * cells + ((cx % cells + cells) % cells);
+          final ox = (cx + 0.15 + fx[id] * 0.7) * cell, oy = (cy + 0.15 + fy[id] * 0.7) * cell;
+          final d = (x - ox) * (x - ox) + (y - oy) * (y - oy);
           if (d < d1) {
             d2 = d1;
             d1 = d;
-            id = h;
+            best = id;
           } else if (d < d2) {
             d2 = d;
           }
         }
       }
+      final edge = math.sqrt(d2) - math.sqrt(d1);
+      int r, g, b;
+      if (edge < 4.5) {
+        // Krem çizgi (kenarı yumuşak).
+        final k = (edge / 4.5).clamp(0.0, 1.0);
+        r = (246 - 20 * k).round();
+        g = (223 - 30 * k).round();
+        b = (164 - 40 * k).round();
+      } else {
+        final t = tone[best];
+        r = (200 - 50 * t).round();
+        g = (112 - 30 * t).round();
+        b = (38 - 10 * t).round();
+      }
+      final o = (y * size + x) * 4;
+      px[o] = r;
+      px[o + 1] = g;
+      px[o + 2] = b;
+      px[o + 3] = 255;
     }
-    if (math.sqrt(d2) - math.sqrt(d1) < 0.04) return cream;
-    return id.isEven ? patch : patchDark;
   }
+  final done = Completer<Image>();
+  decodeImageFromPixels(px, size, size, PixelFormat.rgba8888, done.complete);
+  return done.future;
+}
 
+/// Boss troll zürafa: dokulu post, takım renginde kuşak, kocaman çizgi film gözleri.
+void drawGiraffe(Renderer3D r, List<Bone> bones, Kit kit, {Image? hide}) {
+  const cream = Color(0xFFF6DFA4), patch = Color(0xFFC9762A);
+  // 1 m = 420 doku pikseli: bir doku karesi ~0,6 m (lekeler ~9 cm).
+  const tpm = 420.0;
+  r.beginGroup();
   for (final b in bones) {
     switch (b.part) {
-      case Part.torso:
-        // Gövdenin ortasında takım formasından bir kuşak.
-        final mid = b.a.lerp(b.b, 0.5);
-        r.capsule(b.a, b.b, b.r, (n, p) => (p.x - mid.x).abs() < 0.17 ? kit.shirt : reticulated(n, p),
-            rb: b.rb, flat: b.flat, gloss: 0.15, bands: 9);
+      case Part.band:
+        r.capsule(b.a, b.b, b.r, null,
+            color: kit.shirt, rb: b.rb, flat: b.flat, gloss: 0.2, ink: false, zBias: 0.5, caps: false);
       case Part.snout:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFF3D9A8), rb: b.rb, gloss: 0.3);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFD9A066), rb: b.rb, gloss: 0.25);
       case Part.eye:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.9);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6);
       case Part.pupil:
         r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF14101A), gloss: 1, ink: false);
       case Part.brow || Part.mane || Part.hoof:
         r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A2A14), rb: b.rb, gloss: 0.2);
       case Part.tongue:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFF06292), rb: b.rb, gloss: 0.6);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFF06292), rb: b.rb, gloss: 0.5);
       default:
-        final long = (b.b - b.a).length;
-        r.capsule(b.a, b.b, b.r, long > 0.12 ? reticulated : (n, p) => cream,
-            rb: b.rb, flat: b.flat, gloss: 0.15, bands: (long / 0.08).clamp(1, 10).round());
+        final long = (b.b - b.a).length > 0.12 || b.part == Part.torso;
+        if (hide != null && long) {
+          r.capsule(b.a, b.b, b.r, null,
+              rb: b.rb, flat: b.flat, gloss: 0.15, texture: hide, texPerMeter: tpm);
+        } else {
+          r.capsule(b.a, b.b, b.r, null,
+              color: long ? patch : cream, rb: b.rb, flat: b.flat, gloss: 0.15, ink: !b.cosmetic);
+        }
     }
   }
+  r.endGroup();
 }
 
 /// Top: bizim desenimiz (turuncu ve lacivert yuvarlak paneller, ince dikiş).

@@ -7,7 +7,7 @@ import '../physics/vec3.dart';
 
 /// Sahnenin ışığı: güneş + gökyüzü/zemin ortam ışığı.
 class Lighting {
-  /// Güneşe doğru birim yön (soldan, biraz arkadan).
+  /// Güneşe doğru birim yön (sol önden, yukarıdan).
   final Vec3 sun;
   final Color sunColor;
   final Color skyAmbient;
@@ -26,7 +26,7 @@ class Lighting {
     this.sunColor = const Color(0xFFFFE9C8),
     this.skyAmbient = const Color(0xFF9A8CE0),
     this.groundAmbient = const Color(0xFF3B2A55),
-    this.specular = 0.5,
+    this.specular = 0.22,
     this.rimColor = const Color(0xFF7FE6FF),
     this.ink = const Color(0xFF160B1C),
   });
@@ -40,10 +40,15 @@ typedef Albedo = Color Function(Vec3 normal, Vec3 position);
 
 /// Canvas üzerinde çalışan küçük bir 3B çizici.
 ///
-/// Kapsül ve küreleri üçgen ağına çevirir, her köşeyi güneş + ortam ışığı +
-/// parlama + kenar ışığıyla aydınlatır, arkaya bakan yüzleri atar. Her şekil
-/// (dışbükey olduğu için) kendi içinde sıralama istemez; şekiller merkez
-/// derinliğine göre sıralanır ve hepsi tek bir `drawVertices` çağrısıyla çizilir.
+/// - Kapsül ve küreleri üçgen ağına çevirir; köşeleri cel ışıkla aydınlatır
+///   (gölge / ara ton / aydınlık, renkli kenar ışığı), arkaya bakan yüzleri atar.
+/// - **Gruplar:** Bir karakterin bütün parçaları bir gruptur. Önce grubun tek
+///   parça dış silüeti mürekkeple çizilir, sonra parçalar üstüne. Böylece
+///   karakter tek vücut gibi okunur; parçalar arasında çizgi oluşmaz.
+/// - **Keskin renk sınırları:** `cuts` ile verilen yerlerde çift halka konur;
+///   şort kenarı, çorap bandı gibi sınırlar bulanmaz.
+/// - **Doku:** İstenirse yüzeye resim dokusu (ör. zürafa lekeleri) giydirilir;
+///   ışık köşe renginde, desen dokuda (piksel keskinliğinde) olur.
 ///
 /// Hız için köşe başına nesne oluşturulmaz: hesaplar düz sayı dizilerinde yapılır.
 class Renderer3D {
@@ -51,6 +56,8 @@ class Renderer3D {
   final Lighting light;
 
   final List<_Batch> _batches = [];
+  int _group = -1;
+  int _groupSeq = 0;
 
   // Işık (önceden hesaplanmış).
   late final double _lx, _ly, _lz;
@@ -69,7 +76,11 @@ class Renderer3D {
   var _wx = Float64List(0), _wy = Float64List(0), _wz = Float64List(0);
   var _nx = Float64List(0), _ny = Float64List(0), _nz = Float64List(0);
   var _sx = Float64List(0), _sy = Float64List(0), _dz = Float64List(0);
+  var _sh = Float64List(0), _tv = Float64List(0);
   var _col = Int32List(0);
+
+  // Şu anki şeklin ekseni (renk örneklemesindeki kaydırma için).
+  double _axx = 0, _axy = 0, _axz = 0;
 
   Renderer3D(this.cam, {this.light = const Lighting()}) {
     final l = light.sunDir;
@@ -90,6 +101,10 @@ class Renderer3D {
     _rmB = light.rimColor.b;
   }
 
+  /// Bir karakterin parçalarını toplamaya başla (tek silüet, tek derinlik).
+  void beginGroup() => _group = ++_groupSeq;
+  void endGroup() => _group = -1;
+
   static double _ss(double e0, double e1, double x) {
     final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     return t * t * (3 - 2 * t);
@@ -101,7 +116,7 @@ class Renderer3D {
     if (ca.z < 0.3 || cb.z < 0.3) return null;
     final pa = cam.projectCamera(ca), pb = cam.projectCamera(cb);
     final ra = r * _f / ca.z, rb = r2 * _f / cb.z;
-    final w = (0.022 * _f / ((ca.z + cb.z) / 2)).clamp(0.9, 2.6);
+    final w = (0.024 * _f / ((ca.z + cb.z) / 2)).clamp(1.0, 2.8);
     return _Ink(pa, pb, ra + w, rb + w);
   }
 
@@ -117,6 +132,8 @@ class Renderer3D {
     _sx = Float64List(_cap);
     _sy = Float64List(_cap);
     _dz = Float64List(_cap);
+    _sh = Float64List(_cap);
+    _tv = Float64List(_cap);
     _col = Int32List(_cap);
   }
 
@@ -138,18 +155,30 @@ class Renderer3D {
 
   // ---------- Şekiller ----------
 
-  /// Kapsül (a == b ise küre). [rb]: b ucundaki yarıçap (incelen uzuv).
-  /// [flat]: önden arkaya basıklık (dünya z). [bands]: boyunca renk değişiyorsa
-  /// (şort, çorap bandı) kaç ara halka gerektiği.
+  /// Kapsül (a == b ise küre).
+  /// - [rb]: b ucundaki yarıçap (incelen uzuv). [flat]: önden arkaya basıklık (dünya z).
+  /// - [cuts]: rengin keskin değiştiği yerler (0..1, a'dan b'ye).
+  /// - [bands]: boyunca yumuşak renk değişimi için ek eşit aralıklı halka sayısı.
+  /// - [texture]: yüzeye giydirilecek desen; [texPerMeter] doku pikseli/metre.
   void capsule(Vec3 a, Vec3 b, double r, Albedo? albedo,
-      {Color? color, double gloss = 0.3, double? rb, double flat = 1, int bands = 1, bool ink = true}) {
+      {Color? color,
+      double gloss = 0.3,
+      double? rb,
+      double flat = 1,
+      int bands = 1,
+      List<double> cuts = const [],
+      bool ink = true,
+      Image? texture,
+      double texPerMeter = 400,
+      double zBias = 0,
+      bool caps = true}) {
     final r2 = rb ?? r;
     final mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, mz = (a.z + b.z) / 2;
     final px = math.max(r, r2) * _ppm(mx, my, mz);
     if (px < 0.5) return;
-    // Ekrandaki boyuta göre ayrıntı: küçük parçaya az üçgen.
-    final seg = px < 2.5 ? 5 : (px < 5 ? 7 : (px < 10 ? 9 : (px < 20 ? 12 : 16)));
-    final lat = px < 4 ? 1 : (px < 8 ? 2 : 3);
+    // Ekrandaki boyuta göre ayrıntı: küçük parçaya az, büyük parçaya çok üçgen.
+    final seg = px < 2.5 ? 6 : (px < 5 ? 8 : (px < 10 ? 12 : (px < 20 ? 16 : 20)));
+    final lat = px < 3 ? 1 : (px < 8 ? 2 : (px < 18 ? 3 : 4));
 
     var ax = b.x - a.x, ay = b.y - a.y, az = b.z - a.z;
     final len = math.sqrt(ax * ax + ay * ay + az * az);
@@ -162,23 +191,39 @@ class Renderer3D {
       ay /= len;
       az /= len;
     }
+    _axx = ax;
+    _axy = ay;
+    _axz = az;
     // Eksene dik iki birim vektör: p = axis × ref, q = axis × p.
     final rx = ay.abs() < 0.9 ? 0.0 : 1.0, ry = ay.abs() < 0.9 ? 1.0 : 0.0;
-    var pxv = ay * 0 - az * ry, pyv = az * rx - ax * 0, pzv = ax * ry - ay * rx;
+    var pxv = -az * ry, pyv = az * rx, pzv = ax * ry - ay * rx;
     final pl = math.sqrt(pxv * pxv + pyv * pyv + pzv * pzv);
     pxv /= pl;
     pyv /= pl;
     pzv /= pl;
     final qx = ay * pzv - az * pyv, qy = az * pxv - ax * pzv, qz = ax * pyv - ay * pxv;
 
-    final along = len < 1e-9 ? 0 : (bands <= 1 ? 0 : bands - 1);
-    final rings = (lat + 1) * 2 + along;
+    // Gövde halkaları: eşit aralıklı olanlar + her kesik için çift halka.
+    final body = <(double t, double shift)>[];
+    if (len > 1e-9) {
+      for (var i = 1; i < bands; i++) {
+        body.add((i / bands, 0));
+      }
+      const eps = 0.004;
+      for (final c in cuts) {
+        if (c <= 0 || c >= 1) continue;
+        body.add((c, -eps));
+        body.add((c, eps));
+      }
+      body.sort((p, q) => p.$1 != q.$1 ? p.$1.compareTo(q.$1) : p.$2.compareTo(q.$2));
+    }
+    final rings = (lat + 1) * 2 + body.length;
     _ensure(rings * seg);
     final (cs, sn) = _circle(seg);
     final slope = len < 1e-6 ? 0.0 : math.atan((r - r2) / len);
 
     var k = 0;
-    void ring(double ccx, double ccy, double ccz, double elev, double rad, bool cap) {
+    void ring(double ccx, double ccy, double ccz, double elev, double rad, bool cap, double shift) {
       final ce = math.cos(elev), se = math.sin(elev);
       for (var j = 0; j < seg; j++) {
         final rcx = pxv * cs[j] + qx * sn[j];
@@ -203,32 +248,43 @@ class Renderer3D {
         _nx[k] = nx;
         _ny[k] = ny;
         _nz[k] = nz;
+        _sh[k] = shift;
+        // Doku için eksen boyunca uzaklık (m).
+        _tv[k] = (vx - a.x) * ax + (vy - a.y) * ay + (vz - a.z) * az;
         k++;
       }
     }
 
-    for (var i = 0; i <= lat; i++) {
-      ring(a.x, a.y, a.z, -math.pi / 2 + (math.pi / 2 + slope) * i / lat, r, true);
+    // caps: false → uçları açık halka (kuşak gibi); yalnızca gövde kısmı.
+    for (var i = caps ? 0 : lat; i <= lat; i++) {
+      ring(a.x, a.y, a.z, -math.pi / 2 + (math.pi / 2 + slope) * i / lat, r, true, 0);
     }
-    for (var i = 1; i <= along; i++) {
-      final t = i / (along + 1);
+    for (final (t, shift) in body) {
       ring(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, slope,
-          r + (r2 - r) * t, false);
+          r + (r2 - r) * t, false, shift * len);
     }
-    for (var i = 0; i <= lat; i++) {
-      ring(b.x, b.y, b.z, slope + (math.pi / 2 - slope) * i / lat, r2, true);
+    for (var i = 0; i <= (caps ? lat : 0); i++) {
+      ring(b.x, b.y, b.z, slope + (math.pi / 2 - slope) * i / lat, r2, true, 0);
     }
-    _emit(k ~/ seg, seg, albedo, color, gloss, mx, my, mz, math.max(r, r2), ink ? _inkFor(a, b, r, r2) : null);
+    _emit(k ~/ seg, seg, albedo, color, gloss, mx, my, mz, math.max(r, r2),
+        ink ? _inkFor(a, b, r, r2) : null,
+        texture: texture,
+        zBias: zBias,
+        texU: 2 * math.pi * (r + r2) / 2 * texPerMeter,
+        texV: texPerMeter);
   }
 
   /// Küre (desenli top gibi).
   void sphere(Vec3 c, double r, Albedo? albedo, {Color? color, double gloss = 0.5, int? segments}) {
     final px = r * _ppm(c.x, c.y, c.z);
     if (px < 0.5) return;
-    final seg = segments ?? (px < 4 ? 7 : (px < 12 ? 12 : 16));
+    final seg = segments ?? (px < 4 ? 8 : (px < 12 ? 14 : 18));
     final lat = seg ~/ 2;
     _ensure((lat + 1) * seg);
     final (cs, sn) = _circle(seg);
+    _axx = 0;
+    _axy = 1;
+    _axz = 0;
     var k = 0;
     for (var i = 0; i <= lat; i++) {
       final elev = -math.pi / 2 + math.pi * i / lat;
@@ -241,6 +297,8 @@ class Renderer3D {
         _nx[k] = nx;
         _ny[k] = ny;
         _nz[k] = nz;
+        _sh[k] = 0;
+        _tv[k] = 0;
         k++;
       }
     }
@@ -249,10 +307,14 @@ class Renderer3D {
 
   /// Köşeleri aydınlat, izdüşür; görünen dörtgenleri bir parça olarak sakla.
   void _emit(int rows, int seg, Albedo? albedo, Color? color, double gloss, double mx, double my,
-      double mz, double r, _Ink? ink) {
+      double mz, double r, _Ink? ink,
+      {Image? texture, double texU = 1, double texV = 1, double zBias = 0}) {
     final n = rows * seg;
-    final shin = 10 + 50 * gloss, specK = gloss * light.specular;
-    final cr = color?.r ?? 0, cg = color?.g ?? 0, cb = color?.b ?? 0;
+    final shin = 8 + 30 * gloss, specK = gloss * light.specular;
+    // Dokulu yüzeyde renk dokudan gelir; köşe rengi yalnızca ışık (ve ton).
+    final white = texture != null && color == null && albedo == null;
+    final cr = white ? 1.0 : (color?.r ?? 0), cg = white ? 1.0 : (color?.g ?? 0);
+    final cb = white ? 1.0 : (color?.b ?? 0);
     for (var i = 0; i < n; i++) {
       final x = _wx[i], y = _wy[i], z = _wz[i];
       final dx = x - _cx, dy = y - _cy, dzw = z - _cz;
@@ -270,15 +332,15 @@ class Renderer3D {
         ag = cg;
         ab = cb;
       } else {
-        final c = albedo(Vec3(nx, ny, nz), Vec3(x, y, z));
+        final s = _sh[i];
+        final c = albedo(Vec3(nx, ny, nz), Vec3(x + _axx * s, y + _axy * s, z + _axz * s));
         ar = c.r;
         ag = c.g;
         ab = c.b;
       }
-      // Işık: ortam (gök/zemin) + güneş + parlama + kenar ışığı + yere yakın kararma.
+      // Cel ışık: gölge, ara ton ve aydınlık arasında keskin geçişler.
       final hemi = ny * 0.5 + 0.5;
       final ao = 0.72 + 0.28 * (y / 0.45).clamp(0.0, 1.0);
-      // Cel ışık: gölge, ara ton ve aydınlık arasında keskin geçişler.
       final lam = nx * _lx + ny * _ly + nz * _lz;
       final diff = 0.5 * _ss(-0.05, 0.08, lam) + 0.5 * _ss(0.42, 0.55, lam);
       var vx = -dx, vy = -dy, vz = -dzw;
@@ -286,13 +348,13 @@ class Renderer3D {
       vx /= vl;
       vy /= vl;
       vz /= vl;
-      var hx = _lx + vx, hy = _ly + vy, hz = _lz + vz;
+      final hx = _lx + vx, hy = _ly + vy, hz = _lz + vz;
       final hl = math.sqrt(hx * hx + hy * hy + hz * hz);
       final nh = math.max(0.0, (nx * hx + ny * hy + nz * hz) / hl);
-      final spec = specK * _ss(0.45, 0.6, math.pow(nh, shin).toDouble()) * 1.3;
+      // Kumaş gibi yumuşak, geniş parlama (plastik çizgi değil).
+      final spec = specK * _ss(0.35, 0.75, math.pow(nh, shin).toDouble());
       final double edge = 1 - math.max(0.0, nx * vx + ny * vy + nz * vz);
-      // Renkli kenar ışığı: güneşe bakmayan kenarlarda daha belirgin.
-      final rim = _ss(0.52, 0.7, edge) * (0.5 - 0.3 * diff);
+      final rim = _ss(0.55, 0.72, edge) * (0.42 - 0.25 * diff);
       int ch(double a, double sk, double gn, double su, double rm) {
         final amb = (gn + (sk - gn) * hemi) * 0.62 * ao;
         final v = a * (amb + su * diff * 0.95) + spec + rim * rm;
@@ -309,8 +371,9 @@ class Renderer3D {
     final maxTris = (rows - 1) * seg * 2;
     final pos = Float32List(maxTris * 6);
     final col = Int32List(maxTris * 3);
+    final uv = texture != null ? Float32List(maxTris * 6) : null;
     var t = 0;
-    void tri(int i0, int i1, int i2) {
+    void tri(int i0, int i1, int i2, double u0, double u1, double u2) {
       pos[t * 6] = _sx[i0];
       pos[t * 6 + 1] = _sy[i0];
       pos[t * 6 + 2] = _sx[i1];
@@ -320,6 +383,14 @@ class Renderer3D {
       col[t * 3] = _col[i0];
       col[t * 3 + 1] = _col[i1];
       col[t * 3 + 2] = _col[i2];
+      if (uv != null) {
+        uv[t * 6] = u0 * texU;
+        uv[t * 6 + 1] = _tv[i0] * texV;
+        uv[t * 6 + 2] = u1 * texU;
+        uv[t * 6 + 3] = _tv[i1] * texV;
+        uv[t * 6 + 4] = u2 * texU;
+        uv[t * 6 + 5] = _tv[i2] * texV;
+      }
       t++;
     }
 
@@ -328,16 +399,18 @@ class Renderer3D {
         final a = i * seg + j, b = i * seg + (j + 1) % seg;
         final c = (i + 1) * seg + (j + 1) % seg, d = (i + 1) * seg + j;
         if (_dz[a] < 0.3 || _dz[b] < 0.3 || _dz[c] < 0.3 || _dz[d] < 0.3) continue;
-        // Arkaya bakan dörtgeni at (iki köşe normalinin toplamı kameradan uzaksa).
+        // Arkaya bakan dörtgeni at.
         final snx = _nx[a] + _nx[c], sny = _ny[a] + _ny[c], snz = _nz[a] + _nz[c];
         if (snx * (_cx - _wx[a]) + sny * (_cy - _wy[a]) + snz * (_cz - _wz[a]) < 0) continue;
-        tri(a, b, c);
-        tri(a, c, d);
+        final u0 = j / seg, u1 = (j + 1) / seg;
+        tri(a, b, c, u0, u1, u1);
+        tri(a, c, d, u0, u1, u0);
       }
     }
     if (t == 0) return;
-    final depth = (mx - _cx) * _sin + (mz - _cz) * _cos - r * 0.5;
-    _batches.add(_Batch(pos, col, t, depth, ink));
+    final depth = (mx - _cx) * _sin + (mz - _cz) * _cos - r * 0.5 - zBias;
+    final group = _group >= 0 ? _group : ++_groupSeq;
+    _batches.add(_Batch(pos, col, uv, texture, t, depth, ink, group));
   }
 
   // ---------- Çizim ----------
@@ -345,10 +418,17 @@ class Renderer3D {
   /// Çizilmeyi bekleyen üçgen sayısı (ölçüm için).
   int get pendingTriangles => _batches.fold(0, (s, b) => s + b.count);
 
-  /// Biriken bütün şekilleri uzaktan yakına tek çağrıda çizer.
+  /// Biriken bütün şekilleri çizer: gruplar uzaktan yakına; her grupta önce
+  /// tek parça mürekkep silüeti, sonra parçalar (uzaktan yakına).
   void flush(Canvas canvas) {
     if (_batches.isEmpty) return;
-    _batches.sort((a, b) => b.z.compareTo(a.z));
+    final groups = <int, List<_Batch>>{};
+    for (final b in _batches) {
+      (groups[b.group] ??= []).add(b);
+    }
+    double depthOf(List<_Batch> g) => g.fold(0.0, (s, b) => s + b.z) / g.length;
+    final order = groups.values.toList()..sort((a, b) => depthOf(b).compareTo(depthOf(a)));
+
     final total = pendingTriangles;
     final positions = Float32List(total * 6);
     final colors = Int32List(total * 3);
@@ -364,19 +444,42 @@ class Renderer3D {
       drawn = t;
     }
 
-    for (final bt in _batches) {
-      // Mürekkep hattı: şeklin biraz büyük, koyu silüeti; şekil hemen üstüne çizilir,
-      // geriye kenarında yumuşak (kenar yumuşatmalı) bir çizgi kalır.
-      final ink = bt.ink;
-      if (ink != null) {
-        draw();
-        canvas.drawPath(ink.path(), _inkPaint);
+    for (final g in order) {
+      final ink = Path();
+      var any = false;
+      for (final b in g) {
+        if (b.ink != null) {
+          b.ink!.addTo(ink);
+          any = true;
+        }
       }
-      positions.setRange(t * 6, (t + bt.count) * 6, bt.pos);
-      colors.setRange(t * 3, (t + bt.count) * 3, bt.col);
-      t += bt.count;
+      if (any) {
+        draw();
+        canvas.drawPath(ink, _inkPaint);
+      }
+      g.sort((a, b) => b.z.compareTo(a.z));
+      for (final b in g) {
+        if (b.texture != null) {
+          draw();
+          final v = Vertices.raw(VertexMode.triangles, Float32List.sublistView(b.pos, 0, b.count * 6),
+              textureCoordinates: Float32List.sublistView(b.uv!, 0, b.count * 6),
+              colors: Int32List.sublistView(b.col, 0, b.count * 3));
+          canvas.drawVertices(
+              v,
+              BlendMode.modulate,
+              Paint()
+                ..shader = ImageShader(b.texture!, TileMode.repeated, TileMode.repeated,
+                    Float64List.fromList(const [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+                    filterQuality: FilterQuality.medium));
+          v.dispose();
+          continue;
+        }
+        positions.setRange(t * 6, (t + b.count) * 6, b.pos);
+        colors.setRange(t * 3, (t + b.count) * 3, b.col);
+        t += b.count;
+      }
+      draw();
     }
-    draw();
     _batches.clear();
   }
 
@@ -411,7 +514,6 @@ class Renderer3D {
 
     arc(gbx, gbz, r2, -math.pi / 2);
     arc(gax, gaz, r, math.pi / 2);
-    // Dolanma yönünü sabitle (işaretli alan > 0).
     var area = 0.0;
     for (var i = 0; i < pts.length; i++) {
       final p = pts[i], q = pts[(i + 1) % pts.length];
@@ -424,10 +526,13 @@ class Renderer3D {
 class _Batch {
   final Float32List pos;
   final Int32List col;
+  final Float32List? uv;
+  final Image? texture;
   final int count;
   final double z;
   final _Ink? ink;
-  _Batch(this.pos, this.col, this.count, this.z, this.ink);
+  final int group;
+  _Batch(this.pos, this.col, this.uv, this.texture, this.count, this.z, this.ink, this.group);
 }
 
 /// Ekranda iki daire ve aralarındaki şerit: kapsülün silüeti.
@@ -436,24 +541,35 @@ class _Ink {
   final double ra, rb;
   _Ink(this.a, this.b, this.ra, this.rb);
 
-  Path path() {
+  /// Silüeti yola ekler. Hepsi aynı yönde dolanır; birleşim boşluk bırakmaz.
+  void addTo(Path p) {
     final d = b - a;
     final l = d.distance;
-    final p = Path()
-      ..addOval(Rect.fromCircle(center: a, radius: ra))
-      ..addOval(Rect.fromCircle(center: b, radius: rb));
-    if (l > 0.5) {
-      final n = Offset(-d.dy / l, d.dx / l);
-      final quad = [a + n * ra, b + n * rb, b - n * rb, a - n * ra];
-      // Dolanma yönü ovallerle aynı olsun (birleşim boşluk bırakmasın).
-      var area = 0.0;
-      for (var i = 0; i < 4; i++) {
-        final u = quad[i], v = quad[(i + 1) % 4];
-        area += u.dx * v.dy - v.dx * u.dy;
+    final pts = <Offset>[];
+    if (l < 0.5) {
+      final r = math.max(ra, rb);
+      for (var i = 0; i < 20; i++) {
+        final t = i / 20 * 2 * math.pi;
+        pts.add(a + Offset(math.cos(t), math.sin(t)) * r);
       }
-      p.addPolygon(area > 0 ? quad : quad.reversed.toList(), true);
+    } else {
+      // b çevresinde yarım daire, a çevresinde öteki yarım daire (dışbükey kapsül).
+      final ang = math.atan2(d.dy, d.dx);
+      for (var i = 0; i <= 10; i++) {
+        final t = ang - math.pi / 2 + math.pi * i / 10;
+        pts.add(b + Offset(math.cos(t), math.sin(t)) * rb);
+      }
+      for (var i = 0; i <= 10; i++) {
+        final t = ang + math.pi / 2 + math.pi * i / 10;
+        pts.add(a + Offset(math.cos(t), math.sin(t)) * ra);
+      }
     }
-    return p;
+    var area = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      final u = pts[i], v = pts[(i + 1) % pts.length];
+      area += u.dx * v.dy - v.dx * u.dy;
+    }
+    p.addPolygon(area >= 0 ? pts : pts.reversed.toList(), true);
   }
 }
 

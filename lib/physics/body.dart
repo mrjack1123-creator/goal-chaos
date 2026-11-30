@@ -18,6 +18,7 @@ enum Part {
   hide,
   horn,
   snout,
+  band,
   hair,
   eye,
   pupil,
@@ -284,6 +285,9 @@ List<Bone> buildGiraffe(Vec3 feet,
     ],
     // Gövde: göğüs önde ve yukarıda, sağrı arkada.
     Bone(rump, chest, 0.27, Part.torso, rb: 0.31, flat: 0.95),
+    // Takım renginde kuşak (gövdenin ortasında, biraz dışarı taşar).
+    Bone(rump.lerp(chest, 0.4), rump.lerp(chest, 0.66), 0.302, Part.band, rb: 0.305, flat: 0.95,
+        cosmetic: true),
     // Boyun: dipte kalın, başa doğru incelir.
     Bone(neckBase, head - const Vec3(0, 0.1, 0), 0.15, Part.hide, rb: 0.085),
     // Kafatası ve uzun burun.
