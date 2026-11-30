@@ -304,11 +304,11 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
     // Saç hacmi (başın üstünden ve arkasından taşar), gözler, göz bebekleri, kaşlar.
     Bone(w(ht, 0.748, 0.022), w(ht, 0.748, 0.022), 0.104 * k, Part.hair, cosmetic: true),
     for (final e in const [-1.0, 1.0]) ...[
-      Bone(w(ht + e * 0.042, 0.716, -0.094), w(ht + e * 0.042, 0.716, -0.094), 0.024 * k * p.eyes, Part.eye,
+      Bone(w(ht + e * 0.042, 0.716, -0.128), w(ht + e * 0.042, 0.716, -0.128), 0.024 * k * p.eyes, Part.eye,
           cosmetic: true),
-      Bone(w(ht + e * 0.04, 0.713, -0.112), w(ht + e * 0.04, 0.713, -0.112), 0.012 * k, Part.pupil,
+      Bone(w(ht + e * 0.04, 0.713, -0.146), w(ht + e * 0.04, 0.713, -0.146), 0.012 * k, Part.pupil,
           cosmetic: true),
-      Bone(w(ht + e * 0.07, 0.748, -0.098), w(ht + e * 0.02, 0.752, -0.106), 0.008 * k, Part.brow,
+      Bone(w(ht + e * 0.07, 0.748, -0.13), w(ht + e * 0.02, 0.752, -0.136), 0.008 * k, Part.brow,
           cosmetic: true),
     ],
     // Ağız: ifadeye göre kapalı çizgi, açık "O" ya da aşağı kıvrık.

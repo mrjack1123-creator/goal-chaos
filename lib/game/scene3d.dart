@@ -93,27 +93,16 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
   }
   r.mesh(bm.outPos, bm.outNrm, cols, bm.mesh.tris, gloss: 0.16, palette: palette, uv: uv);
 
-  // Kaleci eldivenleri: büyük, avucu beyaz.
-  if (look.keeper) {
-    for (final (fa, hd) in const [(4, 5), (7, 8)]) {
-      final a2 = (bones[fa].b - bones[fa].a).normalized;
-      final hp = bones[hd].a;
-      r.capsule(hp - a2 * 0.01, hp + a2 * 0.06, 0.062, (nn, p) => nn.dot(a2) > 0.3 || nn.z < -0.25
-          ? const Color(0xFFF4F4F4)
-          : const Color(0xFFFF7A1A),
-          rb: 0.055, gloss: 0.25);
-    }
+  // Eller: avuç (ağın içinde) + parmaklar ve başparmak. Kaleci eldiveni büyük ve iki renkli.
+  for (final (fa, hd) in const [(4, 5), (7, 8)]) {
+    final a2 = (bones[fa].b - bones[fa].a).normalized;
+    final hp = bones[hd].a;
+    _fingers(r, hp, a2, look.keeper ? const Color(0xFFFF7A1A) : skin,
+        keeper: look.keeper, side: fa == 4 ? -1 : 1);
   }
 
   // ---- Baş ve yüz ---- (vücudun üstüne; yüz ayrıntıları yalnızca yüz kameraya dönükse)
-  final upB = (bones[0].b - bones[0].a).normalized;
-  final faceDir = upB.cross((bones[16].b - bones[16].a).normalized).normalized;
-  final faceSeen = faceDir.dot(r.cam.pos - bones[2].a) > 0;
   for (final b in bones) {
-    if (!faceSeen && (b.part == Part.eye || b.part == Part.pupil || b.part == Part.brow ||
-        b.part == Part.mouth || (b.part == Part.neck && b.cosmetic))) {
-      continue;
-    }
     switch (b.part) {
       case Part.head:
         final ab = b.b - b.a;
@@ -121,19 +110,21 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
         r.capsule(b.a, b.b, b.r, (n, p) => _headColor(n, upH, look), flat: b.flat, gloss: 0.28, zBias: 0.5);
       case Part.hair:
         if (look.hairStyle == HairStyle.bald || look.hairStyle == HairStyle.buzz) continue;
-        r.capsule(b.a, b.b, b.r * (look.hairStyle == HairStyle.curly ? 1.1 : 1), null,
-            color: look.hair, gloss: 0.35, zBias: 0.5);
+        // Saç: katmanlı kafa kabuğu (üst), arkada uzun tutam ve kıvrım noktaları.
+        _hairCap(r, b, look);
       case Part.eye:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false, zBias: 0.5);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false, zBias: 4);
       case Part.pupil:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false, zBias: 0.5);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false, zBias: 4.2);
       case Part.brow:
-        r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false, zBias: 0.5);
+        r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false, zBias: 4);
       case Part.mouth:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A1416), gloss: 0.3, ink: false, zBias: 0.5);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A1416), gloss: 0.3, ink: false, zBias: 4);
       case Part.neck when b.cosmetic:
-        // Burun ve kulaklar.
+        // Burun ve kulaklar: kulak tenle aynı, hafif koyu iç kıvrım.
         r.capsule(b.a, b.b, b.r, null, color: skin, rb: b.rb, gloss: 0.24, ink: false, zBias: 0.5);
+        r.capsule(b.a, b.b, b.r * 0.55, null, color: shade(skin, -0.25), rb: b.rb * 0.55,
+            gloss: 0.2, ink: false, zBias: 0.4);
       default:
     }
   }
@@ -461,7 +452,7 @@ void paintGrass(Canvas c, Camera cam, Image? texture, double zNear, double zFar,
 // Üç sütun: kol (omuz → dirsek → bilek → el), gövde (dinlenme yüksekliği), bacak
 // (kalça → diz → bilek → ayak). Komşu bölgeler komşu sütunlarda olduğu için
 // birleşim yerlerinde renk karışmaz.
-const _palW = 8.0, _palH = 512.0;
+const _palW = 16.0, _palH = 1024.0;
 const _armRange = (0.0, 3.0), _torsoRange = (-0.25, 0.85), _legRange = (0.0, 3.0);
 
 final Map<BodyMesh, Float64List> _uvCache = {};
@@ -526,6 +517,73 @@ Image _palette(Look look) {
     band(2, _legRange, 1.07, 1.13, trim);
     band(2, _legRange, 1.13, 1.93, kit.socks);
     band(2, _legRange, 1.93, 3.0, look.boots);
+    // Kumaş ve ten dokusu: ince, rastgele lif ve gözenek noktaları (bir kez, deterministik).
+    final rng = math.Random(5);
+    final grain = Paint();
+    for (var i = 0; i < 1400; i++) {
+      final x = rng.nextDouble() * 3 * _palW, y = rng.nextDouble() * _palH;
+      grain.color = Color.fromARGB(14 + rng.nextInt(14), 0, 0, 0);
+      c.drawCircle(Offset(x, y), 0.5 + rng.nextDouble() * 0.5, grain);
+    }
+    // Forma dikiş çizgisi (ortadan dikey, ince) ve şort kenar dikişi.
+    final seam = Paint()..color = const Color(0x33000000)..strokeWidth = 1;
+    c.drawLine(const Offset(_palW * 1 + 2, 0), Offset(_palW * 1 + 2, _palH), seam);
     return rec.endRecording().toImageSync(3 * _palW.toInt(), _palH.toInt());
   });
+}
+
+/// Avuç ve parmaklar: bileğin ucundan dört parmak (işaret, orta, yüzük, serçe) ve
+/// yanda başparmak. Kaleci için her parmak eldivenin içinde kalın bir kılıf gibi.
+/// [dir] avuç yönü (bilekten el ucuna), [side] −1 sol, +1 sağ el.
+void _fingers(Renderer3D r, Vec3 wrist, Vec3 dir, Color skin,
+    {required bool keeper, required double side}) {
+  final d = dir.normalized;
+  // Avucun yan ekseni ve yüzey ekseni.
+  final up = (d.y.abs() > 0.9) ? const Vec3(1, 0, 0) : const Vec3(0, 1, 0);
+  final yAx = d.cross(up).normalized;
+  final zAx = d.cross(yAx).normalized;
+  final palm = wrist + d * 0.04;
+  final ca = keeper ? const Color(0xFFF4F4F4) : skin;
+  r.capsule(wrist, palm, 0.034, null, color: keeper ? const Color(0xFFFF7A1A) : skin, rb: 0.038, gloss: 0.22);
+  // Dört parmak: yandan başlayıp uzanır (serçe en dış, orta en uzun).
+  const offsets = [0.024, 0.008, -0.009, -0.024];
+  const lens = [0.068, 0.088, 0.084, 0.064];
+  for (var i = 0; i < 4; i++) {
+    final base = palm + yAx * offsets[i] * side;
+    final tipP = base + d * lens[i];
+    r.capsule(base, tipP, 0.0105, null, color: ca, rb: 0.009, gloss: 0.22);
+  }
+  // Başparmak: avucun yanından ve hafif öne.
+  final thumbBase = palm - yAx * 0.028 * side + zAx * 0.01;
+  final thumbTip = thumbBase - yAx * 0.03 * side + d * 0.04;
+  r.capsule(thumbBase, thumbTip, 0.0115, null, color: ca, rb: 0.0095, gloss: 0.22);
+}
+
+/// Saç: kafanın üstünü saran kabuk, kenarları dağınık tutamlarla, karakter başına farklı.
+void _hairCap(Renderer3D r, Bone head, Look look) {
+  final c = head.a + const Vec3(0, 0.012, 0.012);
+  final rad = head.r * 1.02;
+  final hair = look.hair;
+  // Üst kabuk: kafanın yukarı yarısını saran, hafif büyük küre (yüz yerine iki ayrı çizgi kalır).
+  r.sphere(c + const Vec3(0, 0.012, -0.008), rad, (n, p) {
+    // Alın hizası: yüze bakan yüzde saç ön çizgisi (yüzü kapatmaz).
+    // Yüz tarafı (önde ve alt) tenle kalır: gözler, kaşlar ve ağız görünür.
+    final front = n.z < -0.05 || (n.z < 0.2 && n.y < -0.1);
+    return front ? look.skin : hair;
+  }, color: null, gloss: 0.3, segments: 16);
+  if (look.hairStyle == HairStyle.long) {
+    // Uzun saç: arkaya düşen iki tutam.
+    for (final s in const [-1.0, 1.0]) {
+      r.capsule(c + Vec3(s * rad * 0.7, 0.0, rad * 0.4), c + Vec3(s * rad * 0.8, -0.2, rad * 0.5),
+          rad * 0.5, null, color: hair, rb: rad * 0.35, gloss: 0.3);
+    }
+  }
+  if (look.hairStyle == HairStyle.curly) {
+    // Kıvırcık: birkaç küçük top tutam.
+    for (var i = 0; i < 6; i++) {
+      final a = i * math.pi / 3;
+      r.sphere(c + Vec3(math.cos(a) * rad * 0.8, rad * 0.75, math.sin(a) * rad * 0.8), rad * 0.3,
+          null, color: hair, gloss: 0.2, segments: 8);
+    }
+  }
 }
