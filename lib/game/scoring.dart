@@ -43,6 +43,8 @@ class Scoring {
   static const int offThePost = 75;
   static const int beatTheWall = 50;
   static const int maxCurveBonus = 80;
+  static const int bossBeaten = 200;
+  static const int rocket = 50;
 
   /// Seri çarpanı: ×1, ×1.5, ×2, ×2.5, en çok ×3.
   static double multiplierFor(int streak) =>
@@ -50,6 +52,9 @@ class Scoring {
 
   /// Puanın tribün coşkusuna (0..1) katkısı.
   static double hypeGain(int total) => (total / 1100).clamp(0.0, 0.6);
+
+  /// Golün adrenaline katkısı: sıradan gol az, doksan + falso çok doldurur.
+  static double adrenalineGain(int total) => ((total - 60) / 600).clamp(0.0, 1.0);
 
   static ShotReport goalReport({
     required FlightSim sim,
@@ -75,6 +80,8 @@ class Scoring {
         }
       }
     }
+    if (setup.hasGiraffe) items.add(const ScoreItem('Zürafa yenildi', bossBeaten));
+    if (shot.speed > ShotFitter.speed + 5) items.add(const ScoreItem('Füze şut', rocket));
     return ShotReport(items, streak, multiplierFor(streak));
   }
 }

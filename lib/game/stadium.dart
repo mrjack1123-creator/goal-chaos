@@ -28,6 +28,9 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
   double _time = 0;
   final _rng = math.Random();
   final List<_Flash> _flashes = [];
+  final List<_Flag> _flags = [];
+  final List<_Smoke> _smoke = [];
+  final List<Offset> _flares = [];
 
   void _rebuild(Camera cam) {
     _disposeAll();
@@ -43,6 +46,7 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
     _crowdPpm = cam.pixelsPerMeter(Vec3(0, _baseY, standZ + 6));
     final bottom = cam.project(Vec3(0, _baseY, standZ)).dy;
     _standRect = Rect.fromLTRB(0, 0, size.width, bottom);
+    _placeFlags(cam, s, size);
     _builtFor = cam;
   }
 
@@ -67,6 +71,60 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
       f.age += dt;
     }
     _flashes.removeWhere((f) => f.age > 0.18);
+
+    // Ultras coşunca renkli duman meşaleleri yakar.
+    if (e > 0.5 && _flares.isNotEmpty) {
+      for (final f in _flares) {
+        if (_rng.nextDouble() < dt * 14) {
+          _smoke.add(_Smoke(
+            f.translate((_rng.nextDouble() - 0.5) * 6, 0),
+            _flares.indexOf(f).isEven ? const Color(0xFFFF3B3B) : const Color(0xFF3BFF7A),
+            _crowdPpm,
+          ));
+        }
+      }
+    }
+    for (final m in _smoke) {
+      m.age += dt;
+      m.pos = m.pos.translate(m.drift * dt, -m.rise * dt);
+    }
+    _smoke.removeWhere((m) => m.age > m.life);
+  }
+
+  /// Tribüne dalgalanan bayraklar ve ultrasların meşale yerleri.
+  void _placeFlags(Camera cam, FreeKickSetup s, Size size) {
+    _flags.clear();
+    _flares.clear();
+    final standZ = s.distance + _standGap;
+    final r = math.Random(11);
+    const pairs = [
+      (Color(0xFFE53935), Color(0xFFFFFFFF)),
+      (Color(0xFF1E88E5), Color(0xFFFDD835)),
+      (Color(0xFF43A047), Color(0xFFFFFFFF)),
+      (Color(0xFF8E24AA), Color(0xFFFF7043)),
+    ];
+    for (var i = 0; i < 9; i++) {
+      final row = 2 + r.nextInt(16);
+      final base = cam.project(Vec3(-_halfX + r.nextDouble() * 2 * _halfX, _baseY + _rise * row,
+          standZ + _depth * row));
+      if (base.dx < 0 || base.dx > size.width || base.dy < 30) continue;
+      final ultra = isUltra(base, row, size.width);
+      final pair = ultra
+          ? (const Color(0xFF111111), const Color(0xFFE53935))
+          : pairs[r.nextInt(pairs.length)];
+      _flags.add(_Flag(base, pair.$1, pair.$2, r.nextDouble() * 6));
+    }
+    // Ultras bloğundan meşaleler.
+    for (var i = 0; i < 3; i++) {
+      final row = 4 + i * 3;
+      for (var x = -_halfX; x < _halfX; x += 1.3) {
+        final base = cam.project(Vec3(x, _baseY + _rise * row, standZ + _depth * row));
+        if (isUltra(base, row, size.width) && base.dx < size.width - 10 && r.nextDouble() < 0.5) {
+          _flares.add(base.translate(0, -0.9 * _crowdPpm));
+          break;
+        }
+      }
+    }
   }
 
   /// Bir grubun bu andaki zıplaması (piksel, yukarı artı).
@@ -97,7 +155,57 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
       flash.color = Color.fromRGBO(255, 255, 255, 1 - f.age / 0.18);
       canvas.drawCircle(f.pos, 3.5, flash);
     }
+    _renderFlags(canvas, energy);
+    _renderSmoke(canvas, energy);
     canvas.drawPicture(_front!);
+  }
+
+  void _renderFlags(Canvas c, double energy) {
+    final pole = Paint()
+      ..color = const Color(0xFFDDDDDD)
+      ..strokeWidth = math.max(1, 0.04 * _crowdPpm);
+    final speed = 3 + energy * 6;
+    final flagW = 1.3 * _crowdPpm, flagH = 0.8 * _crowdPpm;
+    for (final f in _flags) {
+      // Coşku arttıkça bayrak daha yüksekte ve daha hızlı sallanır.
+      final swing = math.sin(_time * (1.2 + energy * 2) + f.phase) * 0.35 * (0.4 + energy);
+      final top = f.base + Offset(math.sin(swing) * 2.2 * _crowdPpm, -math.cos(swing) * 2.2 * _crowdPpm);
+      c.drawLine(f.base, top, pole);
+      for (final half in const [0, 1]) {
+        final path = Path();
+        const n = 8;
+        for (var i = 0; i <= n; i++) {
+          final u = i / n;
+          final wave = math.sin(_time * speed + u * 5 + f.phase) * 0.12 * _crowdPpm * u;
+          final pt = top + Offset(u * flagW, flagH * half / 2 + wave);
+          i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+        }
+        for (var i = n; i >= 0; i--) {
+          final u = i / n;
+          final wave = math.sin(_time * speed + u * 5 + f.phase) * 0.12 * _crowdPpm * u;
+          final pt = top + Offset(u * flagW, flagH * (half + 1) / 2 + wave);
+          path.lineTo(pt.dx, pt.dy);
+        }
+        c.drawPath(path..close(), Paint()..color = half == 0 ? f.a : f.b);
+      }
+    }
+  }
+
+  void _renderSmoke(Canvas c, double energy) {
+    final p = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+    for (final m in _smoke) {
+      final t = m.age / m.life;
+      p.color = m.color.withValues(alpha: 0.45 * (1 - t));
+      c.drawCircle(m.pos, m.size * (0.5 + t * 1.6), p);
+    }
+    if (energy > 0.5) {
+      final glow = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+      for (var i = 0; i < _flares.length; i++) {
+        glow.color = (i.isEven ? const Color(0xFFFF6A3B) : const Color(0xFF7BFF9E))
+            .withValues(alpha: 0.7 + 0.3 * math.sin(_time * 30 + i));
+        c.drawCircle(_flares[i], 0.12 * _crowdPpm + 2, glow);
+      }
+    }
   }
 
   void _disposeAll() {
@@ -207,17 +315,26 @@ void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group, {r
       final skin = _skins[rng.nextInt(_skins.length)];
       final temper = rng.nextDouble(); // ne kadar kolay coşar
       final g = rng.nextInt(StadiumBackdrop.crowdGroups);
+      final look = rng.nextDouble(); // aksesuar: şapka, boya, saç…
+      final accent = _crowdColors[rng.nextInt(_crowdColors.length)];
+      final hairCol = _hairCols[rng.nextInt(_hairCols.length)];
+      final kid = rng.nextDouble() < 0.08;
       index++;
       if (empty || g != group) continue;
       final base = pr.project(Vec3(jx, y, z));
       if (base.dx < -20 || base.dx > w + 20 || base.dy < -60) continue;
 
-      final bw = 0.44 * ppm, bh = 0.55 * ppm;
-      final head = base.translate(0, -bh - 0.12 * ppm);
-      final armsUp = wild ? temper < 0.8 : temper < 0.2;
+      // Sağdaki blokta maskeli ultras grubu: siyah giyim, kar maskesi.
+      final ultra = isUltra(base, r, w);
+      final scale = kid && !ultra ? 0.72 : 1.0;
+      final bw = 0.44 * ppm * scale, bh = 0.55 * ppm * scale;
+      final hr = 0.12 * ppm * (kid ? 0.85 : 1);
+      final head = base.translate(0, -bh - hr);
+      final dress = ultra ? const Color(0xFF15151A) : shirt;
+      final armsUp = ultra || (wild ? temper < 0.8 : temper < 0.2);
       if (armsUp) {
         arm
-          ..color = shirt
+          ..color = dress
           ..strokeWidth = math.max(1, 0.1 * ppm);
         // Coşkulu hâlde kollar daha yukarıda ve açık.
         final spread = wild ? 0.95 : 0.8, lift = wild ? 0.42 : 0.3;
@@ -229,7 +346,7 @@ void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group, {r
         c.drawCircle(l, 0.06 * ppm, body);
         c.drawCircle(rr, 0.06 * ppm, body);
       }
-      body.color = shirt;
+      body.color = dress;
       c.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(base.dx - bw / 2, base.dy - bh, bw, bh),
@@ -237,8 +354,7 @@ void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group, {r
         ),
         body,
       );
-      body.color = skin;
-      c.drawCircle(head, 0.12 * ppm, body);
+      _paintHead(c, head, hr, skin, hairCol, accent, ultra: ultra, look: look);
       // Coşkulu hâlde bazıları atkı sallar (bayrak renkli değil, rastgele).
       if (wild && index % 9 == 0) {
         final scarf = Paint()
@@ -328,4 +444,91 @@ void _paintFront(Canvas c, Camera cam, FreeKickSetup s, Size size) {
     pr.fillPolygon(c, [Vec3(x0, 0.84, bz), Vec3(x1, 0.84, bz), Vec3(x1, 0.9, bz), Vec3(x0, 0.9, bz)],
         Paint()..color = const Color(0x66FFFFFF));
   }
+}
+
+const _hairCols = [
+  Color(0xFF111111), Color(0xFF3B2A1A), Color(0xFF6B4423), Color(0xFFD9B26F),
+  Color(0xFFB5452A), Color(0xFF9E9E9E),
+];
+
+/// Ultras bloğu: ekranın sağında, alt-orta sıralarda.
+bool isUltra(Offset base, int row, double width) =>
+    base.dx > width * 0.64 && row >= 3 && row <= 14;
+
+/// Taraftarın başı: saç, şapka, yüz boyası, gözlük ya da ultras maskesi.
+void _paintHead(Canvas c, Offset head, double r, Color skin, Color hair, Color accent,
+    {required bool ultra, required double look}) {
+  final p = Paint();
+  if (ultra) {
+    // Kar maskesi: siyah baş, göz yarığında ten rengi.
+    p.color = const Color(0xFF0B0B0E);
+    c.drawCircle(head, r * 1.05, p);
+    p.color = skin;
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromCenter(center: head.translate(0, -r * 0.15), width: r * 1.3, height: r * 0.38),
+            Radius.circular(r * 0.2)),
+        p);
+    return;
+  }
+  p.color = skin;
+  c.drawCircle(head, r, p);
+  if (look < 0.22) {
+    // Şapka (kasket): tepe + siper.
+    p.color = accent;
+    c.drawArc(Rect.fromCircle(center: head, radius: r * 1.08), math.pi, math.pi, true, p);
+    c.drawRect(Rect.fromLTWH(head.dx - r * 1.3, head.dy - r * 0.15, r * 1.4, r * 0.28), p);
+  } else if (look < 0.34) {
+    // Bere: yuvarlak, ponponlu.
+    p.color = accent;
+    c.drawArc(Rect.fromCircle(center: head, radius: r * 1.1), math.pi * 1.02, math.pi * 0.96, true, p);
+    p.color = const Color(0xFFFFFFFF);
+    c.drawCircle(head.translate(0, -r * 1.15), r * 0.3, p);
+  } else if (look < 0.48) {
+    // Yüz boyası: iki renkli yanak şeritleri + saç.
+    p.color = hair;
+    c.drawArc(Rect.fromCircle(center: head, radius: r * 1.03), math.pi * 1.05, math.pi * 0.9, true, p);
+    p.color = accent;
+    c.drawRect(Rect.fromLTWH(head.dx - r * 0.75, head.dy, r * 0.4, r * 0.35), p);
+    c.drawRect(Rect.fromLTWH(head.dx + r * 0.35, head.dy, r * 0.4, r * 0.35), p);
+  } else if (look < 0.56) {
+    // Kel: sadece ışık.
+    p.color = const Color(0x40FFFFFF);
+    c.drawCircle(head.translate(-r * 0.3, -r * 0.35), r * 0.35, p);
+  } else if (look < 0.66) {
+    // Güneş gözlüğü + saç.
+    p.color = hair;
+    c.drawArc(Rect.fromCircle(center: head, radius: r * 1.03), math.pi * 1.05, math.pi * 0.9, true, p);
+    p.color = const Color(0xFF111111);
+    c.drawRect(Rect.fromLTWH(head.dx - r * 0.75, head.dy - r * 0.2, r * 1.5, r * 0.32), p);
+  } else if (look < 0.74) {
+    // Uzun saç: başın iki yanına sarkar.
+    p.color = hair;
+    c.drawArc(Rect.fromCircle(center: head, radius: r * 1.08), math.pi * 0.9, math.pi * 1.2, true, p);
+    c.drawRect(Rect.fromLTWH(head.dx - r * 1.08, head.dy - r * 0.1, r * 0.35, r * 1.1), p);
+    c.drawRect(Rect.fromLTWH(head.dx + r * 0.73, head.dy - r * 0.1, r * 0.35, r * 1.1), p);
+  } else {
+    // Kısa saç.
+    p.color = hair;
+    c.drawArc(Rect.fromCircle(center: head, radius: r * 1.03), math.pi * 1.05, math.pi * 0.9, true, p);
+  }
+}
+
+class _Flag {
+  final Offset base;
+  final Color a, b;
+  final double phase;
+  _Flag(this.base, this.a, this.b, this.phase);
+}
+
+class _Smoke {
+  Offset pos;
+  final Color color;
+  final double size, rise, drift, life;
+  double age = 0;
+  _Smoke(this.pos, this.color, double ppm)
+      : size = 0.5 * ppm,
+        rise = 0.9 * ppm,
+        drift = 0.3 * ppm,
+        life = 2.2;
 }

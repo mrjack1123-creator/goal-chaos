@@ -24,6 +24,13 @@ class FreeKickSetup {
   final Vec3 wind;
   final KeeperSkill keeper;
 
+  /// Boss: barajda zürafa varsa onun sırası (-1 = yok).
+  final int giraffeIndex;
+
+  /// Zürafanın boynu ve başı bu yüksekliğe kadar topu keser (m).
+  static const double giraffeHeight = 3.1;
+  static const double giraffeNeckHalfWidth = 0.22;
+
   const FreeKickSetup({
     required this.ballX,
     required this.distance,
@@ -31,7 +38,10 @@ class FreeKickSetup {
     required this.wallX,
     this.wind = Vec3.zero,
     this.keeper = const KeeperSkill(),
+    this.giraffeIndex = -1,
   });
+
+  bool get hasGiraffe => giraffeIndex >= 0 && giraffeIndex < wallCount;
 
   /// Barajı, topa yakın direği kapatacak biçimde yerleştirir (gerçek maçlardaki gibi).
   factory FreeKickSetup.standard({
@@ -40,6 +50,7 @@ class FreeKickSetup {
     int wallCount = 4,
     Vec3 wind = Vec3.zero,
     KeeperSkill keeper = const KeeperSkill(),
+    bool giraffe = false,
   }) {
     final side = ballX <= 0 ? -1.0 : 1.0;
     final nearPost = side * goalHalfWidth;
@@ -52,6 +63,8 @@ class FreeKickSetup {
       wallX: wallX,
       wind: wind,
       keeper: keeper,
+      // Zürafa barajın kaleye en yakın (iç) ucunda durur: üstten aşırtmayı keser.
+      giraffeIndex: giraffe ? (side < 0 ? wallCount - 1 : 0) : -1,
     );
   }
 
@@ -157,7 +170,11 @@ class FlightSim {
         final inWidth = (p.x - setup.wallX).abs() <
             setup.wallHalfWidth + BallPhysics.radius * 0.5;
         final low = p.y - BallPhysics.radius < FreeKickSetup.wallHeight;
-        if (inWidth && low) {
+        final neck = setup.hasGiraffe &&
+            (p.x - setup.wallPlayerX(setup.giraffeIndex)).abs() <
+                FreeKickSetup.giraffeNeckHalfWidth + BallPhysics.radius * 0.5 &&
+            p.y - BallPhysics.radius < FreeKickSetup.giraffeHeight;
+        if ((inWidth && low) || neck) {
           outcome = Outcome.wall;
           next = next.copyWith(
             pos: Vec3(p.x, p.y, wz - 0.05),

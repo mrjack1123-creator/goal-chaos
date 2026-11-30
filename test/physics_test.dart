@@ -165,6 +165,35 @@ void main() {
       expect(run(setup, shot), Outcome.saved);
     });
 
+    test('zürafa boynu barajın üstünden aşan topu keser', () {
+      final normal = FreeKickSetup.standard(ballX: 0, wallCount: 4);
+      final boss = FreeKickSetup.standard(ballX: 0, wallCount: 4, giraffe: true);
+      final gx = boss.wallPlayerX(boss.giraffeIndex);
+      // Zürafanın tam üstünden, baraj boyunu (1.85 m) aşacak kadar yüksek top.
+      final target = Vec3(gx * 22 / FreeKickSetup.wallDistance, 2.2, 22);
+      final shot = ShotFitter.aimAt(normal, target);
+      final atWall = FlightSim(normal, shot)..advance(0.6);
+      expect(atWall.outcome, isNot(Outcome.wall));
+      expect(run(boss, shot), Outcome.wall);
+    });
+
+    test('adrenalinli vuruş daha hızlıdır ve yine çizginin ucuna gider', () {
+      final setup = FreeKickSetup.standard(wallCount: 0);
+      final cam = Camera.forSetup(setup, 375, 812);
+      final f = ShotFitter(setup, cam);
+      final from = cam.project(setup.ballStart);
+      const goalPoint = Vec3(2.8, 1.6, 22);
+      final stroke = [
+        for (var i = 0; i <= 30; i++)
+          Offset.lerp(from, cam.project(goalPoint), i / 30)! +
+              Offset(60 * math.sin(i / 30 * math.pi), 0),
+      ];
+      final normal = f.fit(stroke)!, power = f.fit(stroke, power: true)!;
+      expect(power.speed, greaterThan(normal.speed * 1.25));
+      final end = ShotFitter.trajectory(setup, power).last;
+      expect((end - goalPoint).length, lessThan(0.15));
+    });
+
     test('kalenin dışına giden top kaçar', () {
       final setup = FreeKickSetup.standard(ballX: 0, wallCount: 0);
       final shot = ShotFitter.aimAt(setup, const Vec3(6, 1.0, 22));

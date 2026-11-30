@@ -30,7 +30,10 @@ class ShotFitter {
   ShotFitter(this.setup, this.camera);
 
   /// Çizgi çok kısaysa ya da kaleye doğru (yukarı) gitmiyorsa null döner.
-  Shot? fit(List<Offset> stroke) {
+  /// [power]: adrenalin dolunca çok daha hızlı (füze gibi) vuruş.
+  static const double powerSpeed = 36;
+
+  Shot? fit(List<Offset> stroke, {bool power = false}) {
     if (stroke.length < 2 || _length(stroke) < 40) return null;
     if (stroke.last.dy > stroke.first.dy - 30) return null;
 
@@ -42,7 +45,7 @@ class ShotFitter {
     );
     final spin = -bulge(stroke) / fullBulge * maxSpin;
     return aimAt(setup, target,
-        speed: speed, spin: spin.clamp(-maxSpin, maxSpin));
+        speed: power ? powerSpeed : speed, spin: spin.clamp(-maxSpin, maxSpin));
   }
 
   /// Çizginin kirişten en çok saptığı yerin, kiriş boyuna oranı.

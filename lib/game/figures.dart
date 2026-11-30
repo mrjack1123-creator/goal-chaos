@@ -194,3 +194,111 @@ void drawWallPlayer(
     }
   }
 }
+
+/// Boss: barajdaki troll zürafa. Uzun boynuyla yüksek topları keser.
+/// Dilini çıkarır, boynunu sallar; gol yiyince boynu düşer.
+void drawGiraffe(Canvas c, Projector pr, Vec3 feet, Kit kit,
+    {double time = 0, WallPose pose = WallPose.idle}) {
+  final ppm = pr.ppm(feet);
+  Offset at(double up, double side) => pr.project(Vec3(feet.x + side, up, feet.z));
+  const hide = Color(0xFFF2B33D);
+  const spot = Color(0xFF9A5A1E);
+
+  // Boyun salınımı (yalnızca görünüş; fizikte boyun sütunu yeterince geniş).
+  final droop = pose == WallPose.despair;
+  final sway = switch (pose) {
+    WallPose.idle => 0.08 * math.sin(time * 1.6),
+    WallPose.flinch => 0.12,
+    WallPose.cheer => 0.1 * math.sin(time * 9),
+    WallPose.despair => -0.25,
+  };
+  final hop = pose == WallPose.cheer ? 0.12 * math.sin(time * 8).abs() : 0.0;
+
+  _groundShadow(c, pr, feet, 0.42, 0.25, 0.3);
+
+  // Bacaklar: ince ve uzun, toynaklar koyu.
+  for (final s in const [-1.0, 1.0]) {
+    _limb(c, at(hop + 0.05, s * 0.16), at(hop + 1.35, s * 0.13), 0.1 * ppm, hide);
+    c.drawCircle(at(hop + 0.04, s * 0.16), 0.06 * ppm, Paint()..color = const Color(0xFF3A2A1A));
+  }
+  // Gövde ve takım forması (zürafa da barajda!).
+  final body = Rect.fromPoints(at(hop + 1.95, -0.3), at(hop + 1.3, 0.3));
+  c.drawOval(body.inflate(1.5), Paint()..color = shade(hide, -0.4));
+  c.drawOval(body, Paint()..color = kit.shirt);
+  c.drawOval(Rect.fromCenter(center: body.center.translate(-body.width * 0.15, -body.height * 0.15),
+      width: body.width * 0.4, height: body.height * 0.3), Paint()..color = const Color(0x33FFFFFF));
+
+  // Boyun: gövdeden başa kalın kavis.
+  final neckBase = at(hop + 1.9, 0);
+  final headUp = droop ? 2.45 : 2.95;
+  final head = at(hop + headUp, sway);
+  final ctrl = at(hop + 2.5, sway * 0.3);
+  final neck = Path()
+    ..moveTo(neckBase.dx, neckBase.dy)
+    ..quadraticBezierTo(ctrl.dx, ctrl.dy, head.dx, head.dy);
+  c.drawPath(neck, Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 0.24 * ppm
+    ..color = shade(hide, -0.4));
+  c.drawPath(neck, Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 0.2 * ppm
+    ..color = hide);
+  // Boyundaki benekler.
+  for (var i = 1; i <= 4; i++) {
+    final t = i / 5;
+    final p = Offset(
+      (1 - t) * (1 - t) * neckBase.dx + 2 * (1 - t) * t * ctrl.dx + t * t * head.dx,
+      (1 - t) * (1 - t) * neckBase.dy + 2 * (1 - t) * t * ctrl.dy + t * t * head.dy,
+    );
+    c.drawOval(Rect.fromCenter(center: p.translate(i.isEven ? 2 : -2, 0), width: 0.09 * ppm, height: 0.06 * ppm),
+        Paint()..color = spot);
+  }
+  // Atkı: takım renginde.
+  c.drawLine(neckBase.translate(-0.15 * ppm, -0.05 * ppm), neckBase.translate(0.15 * ppm, -0.1 * ppm),
+      Paint()
+        ..color = kit.shorts
+        ..strokeWidth = 0.08 * ppm
+        ..strokeCap = StrokeCap.round);
+
+  // Baş: boynuzcuklar, kulaklar, burun, gözler, troll sırıtışı.
+  final hr = 0.14 * ppm;
+  for (final s in const [-1.0, 1.0]) {
+    final hornTop = head + Offset(s * hr * 0.45, -hr * 1.6);
+    _limb(c, head + Offset(s * hr * 0.35, -hr * 0.6), hornTop, 0.035 * ppm, spot);
+    c.drawCircle(hornTop, 0.035 * ppm, Paint()..color = const Color(0xFF3A2A1A));
+    c.drawOval(Rect.fromCenter(center: head + Offset(s * hr * 1.25, -hr * 0.35), width: hr * 0.9, height: hr * 0.45),
+        Paint()..color = hide);
+  }
+  c.drawOval(Rect.fromCenter(center: head, width: hr * 2, height: hr * 2.1), Paint()..color = shade(hide, -0.35));
+  c.drawOval(Rect.fromCenter(center: head, width: hr * 1.85, height: hr * 1.95), Paint()..color = hide);
+  final muzzle = head.translate(0, hr * 0.55);
+  c.drawOval(Rect.fromCenter(center: muzzle, width: hr * 1.3, height: hr * 0.8), Paint()..color = const Color(0xFFE8C48A));
+  for (final s in const [-1.0, 1.0]) {
+    final eye = head + Offset(s * hr * 0.42, -hr * 0.2);
+    c.drawCircle(eye, hr * 0.26, Paint()..color = const Color(0xFFFFFFFF));
+    // Troll bakış: göz bebekleri topa (aşağı) ve hafif yana bakar.
+    c.drawCircle(eye + Offset(s * hr * 0.04, hr * 0.08), hr * 0.13, Paint()..color = const Color(0xFF111111));
+    // Kaş: alaycı, tek kaş kalkık.
+    c.drawLine(eye + Offset(-hr * 0.25, -hr * (s < 0 ? 0.4 : 0.3)), eye + Offset(hr * 0.25, -hr * (s < 0 ? 0.3 : 0.48)),
+        Paint()
+          ..color = const Color(0xFF3A2A1A)
+          ..strokeWidth = math.max(1, hr * 0.12)
+          ..strokeCap = StrokeCap.round);
+  }
+  // Sırıtış ve dışarıdaki dil (gol yiyince ağız aşağı döner).
+  final mouth = Paint()
+    ..style = PaintingStyle.stroke
+    ..color = const Color(0xFF3A2A1A)
+    ..strokeWidth = math.max(1, hr * 0.1)
+    ..strokeCap = StrokeCap.round;
+  final mRect = Rect.fromCenter(center: muzzle.translate(0, droop ? hr * 0.45 : 0), width: hr * 0.9, height: hr * 0.5);
+  c.drawArc(mRect, droop ? math.pi * 1.15 : 0.15, math.pi * 0.7, false, mouth);
+  if (!droop) {
+    final tongue = muzzle.translate(hr * 0.25, hr * 0.38 + hr * 0.08 * math.sin(time * 6));
+    c.drawOval(Rect.fromCenter(center: tongue, width: hr * 0.3, height: hr * 0.42),
+        Paint()..color = const Color(0xFFE8557A));
+  }
+}

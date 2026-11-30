@@ -55,6 +55,21 @@ class InkickGame extends FlameGame {
   /// Seyircilerin o anki hareketliliği (0 sakin … 1 çılgın).
   double get crowdEnergy => math.min(1, 0.1 + 0.3 * hype + _burst);
 
+  /// Adrenalin (0..1): iyi goller doldurur; dolunca sıradaki şut füze gibi gider.
+  double adrenaline = 0;
+  bool get adrenalineReady => adrenaline >= 1;
+
+  /// Şu anki uçuş adrenalinli (hızlı) şut mu?
+  bool powerShot = false;
+
+  /// Kaçıncı frikik noktası; her 5.si boss (troll zürafa).
+  int spot = 0;
+  bool get bossKick => setup.hasGiraffe;
+  double bossIntroAt = -10;
+
+  /// Ekran sarsıntısının şiddeti (piksel); hızla söner.
+  double shake = 0;
+
   late final Celebration celebration;
   late final HypeBanner banner;
 
@@ -79,13 +94,19 @@ class InkickGame extends FlameGame {
   Offset get ballScreen => camera3d.project(sim?.ball.pos ?? setup.ballStart);
 
   void shoot() {
-    final shot = ShotFitter(setup, camera3d).fit(stroke);
+    final power = adrenalineReady;
+    final shot = ShotFitter(setup, camera3d).fit(stroke, power: power);
     if (shot == null) {
       stroke.clear();
       return;
     }
     sim = FlightSim(setup, shot);
     _lastShot = shot;
+    powerShot = power;
+    if (power) {
+      adrenaline = 0;
+      shake = 7;
+    }
     goalTime = null;
     phase = Phase.flying;
     shots++;
@@ -93,11 +114,15 @@ class InkickGame extends FlameGame {
 
   void _nextKick({required bool newSpot}) {
     if (newSpot) {
+      spot++;
+      final boss = spot % 5 == 4;
       setup = FreeKickSetup.standard(
         ballX: (_rng.nextDouble() * 12 - 6),
         distance: 18 + _rng.nextDouble() * 9,
-        wallCount: 3 + _rng.nextInt(3),
+        wallCount: boss ? 4 : 3 + _rng.nextInt(3),
+        giraffe: boss,
       );
+      if (boss) bossIntroAt = clock;
       wallKit = Kit.samples[_rng.nextInt(Kit.samples.length)];
       camera3d = Camera.forSetup(setup, size.x, size.y);
     }
@@ -111,6 +136,7 @@ class InkickGame extends FlameGame {
   void update(double dt) {
     super.update(dt);
     clock += dt;
+    shake = math.max(0, shake - dt * 30);
     _burst = math.max(0, _burst - dt * 0.22);
     final s = sim;
     if (s == null) return;
@@ -143,7 +169,9 @@ class InkickGame extends FlameGame {
       // Güzel gol → daha çılgın tribün.
       _burst = 0.55 + 0.45 * math.min(1, report.total / 450);
       banner.show(report, hypeFrom: before, hypeTo: hype);
-      celebration.goal(big: s.topCorner || streak >= 3);
+      adrenaline = math.min(1, adrenaline + Scoring.adrenalineGain(report.total));
+      shake = (s.topCorner || setup.hasGiraffe || powerShot) ? 14 : 8;
+      celebration.goal(big: s.topCorner || streak >= 3 || setup.hasGiraffe);
     } else {
       streak = 0;
       hype *= 0.6;
@@ -155,6 +183,17 @@ class InkickGame extends FlameGame {
   }
 
   double get resultTime => phase == Phase.result ? _resultTimer : 0;
+
+  @override
+  void render(Canvas canvas) {
+    if (shake <= 0.05) return super.render(canvas);
+    // Sarsıntı: hızlı, rastgele ama yumuşak titreşim.
+    final dx = math.sin(clock * 83) * shake, dy = math.cos(clock * 71) * shake * 0.7;
+    canvas.save();
+    canvas.translate(dx, dy);
+    super.render(canvas);
+    canvas.restore();
+  }
 }
 
 /// Kale, file, kaleci, baraj, top, iz ve çizilen eğri. Dokunmayı da bu alır.
@@ -370,6 +409,11 @@ class PitchView extends PositionComponent
           .compareTo(cam.toCamera(Vec3(setup.wallPlayerX(a), 0, wz)).z));
     final pose = _wallPose();
     for (final i in order) {
+      if (i == setup.giraffeIndex) {
+        drawGiraffe(c, pr, Vec3(setup.wallPlayerX(i), 0, wz), game.wallKit,
+            time: game.clock, pose: pose);
+        continue;
+      }
       drawWallPlayer(c, pr, Vec3(setup.wallPlayerX(i), 0, wz),
           FreeKickSetup.wallHeight, game.wallKit, i,
           time: game.clock, pose: pose);
@@ -392,10 +436,14 @@ class PitchView extends PositionComponent
       final w = BallPhysics.radius * 2 * pr.ppm(b) * (0.25 + 0.6 * t);
       final pa = pr.project(a), pb = pr.project(b);
       c.drawLine(pa, pb, glow
-        ..color = Color.fromRGBO(255, 200, 60, 0.35 * t)
-        ..strokeWidth = w * 1.6);
+        ..color = game.powerShot
+            ? Color.fromRGBO(255, 80, 20, 0.6 * t)
+            : Color.fromRGBO(255, 200, 60, 0.35 * t)
+        ..strokeWidth = w * (game.powerShot ? 2.6 : 1.6));
       c.drawLine(pa, pb, core
-        ..color = Color.fromRGBO(255, 255, 230, 0.7 * t)
+        ..color = game.powerShot
+            ? Color.fromRGBO(255, 230, 120, 0.9 * t)
+            : Color.fromRGBO(255, 255, 230, 0.7 * t)
         ..strokeWidth = w * 0.45);
     }
   }
@@ -404,6 +452,18 @@ class PitchView extends PositionComponent
   void _drawBall(Canvas c, Projector pr, Vec3 pos) {
     final ppm = pr.ppm(pos);
     final r = BallPhysics.radius * ppm;
+
+    // Adrenalin hazırken ya da füze şutta topun etrafı alev gibi parlar.
+    if (game.adrenalineReady || (game.powerShot && game.phase == Phase.flying)) {
+      final pulse = 0.75 + 0.25 * math.sin(game.clock * 12);
+      final cpos = pr.project(pos);
+      c.drawCircle(cpos, r * 2.4 * pulse, Paint()
+        ..color = const Color(0x88FF5A1F)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.9 + 2));
+      c.drawCircle(cpos, r * 1.6, Paint()
+        ..color = const Color(0x66FFD23F)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.5 + 1));
+    }
 
     // Gölge: top yükseldikçe büyür ve solar.
     final ground = pr.project(Vec3(pos.x, 0, pos.z));
@@ -655,12 +715,65 @@ class Hud extends Component with HasGameReference<InkickGame> {
       );
     }
 
+    // Sol üst, ikinci satır: adrenalin çubuğu.
+    final adr = Rect.fromLTWH(14, 56, barRect.width, 26);
+    _pill(canvas, adr);
+    final aL = adr.left + 12, aR = adr.right - 12;
+    final ready = game.adrenalineReady;
+    final pulse = ready ? 0.6 + 0.4 * math.sin(game.clock * 10) : 1.0;
+    canvas.drawRRect(RRect.fromLTRBR(aL, adr.center.dy - 4, aR, adr.center.dy + 4, const Radius.circular(4)),
+        Paint()..color = const Color(0x44FFFFFF));
+    if (game.adrenaline > 0.01) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(aL, adr.center.dy - 4, aL + (aR - aL) * game.adrenaline, adr.center.dy + 4,
+            const Radius.circular(4)),
+        Paint()
+          ..shader = Gradient.linear(Offset(aL, 0), Offset(aR, 0),
+              [const Color(0xFFFF3D3D), Color.fromRGBO(255, 230, 80, pulse)]),
+      );
+    }
+    _tiny.render(canvas, 'ADRENALİN', Vector2(aL + 2, adr.center.dy), anchor: Anchor.centerLeft);
+
     if (game.phase == Phase.aiming && game.stroke.isEmpty) {
-      const hint = 'Toptan kaleye bir eğri çiz';
+      final hint = ready ? 'ADRENALİN DOLU! Füze şut için çiz' : 'Toptan kaleye bir eğri çiz';
       final hw = _hint.getLineMetrics(hint).width;
       final r = Rect.fromCenter(center: Offset(s.x / 2, s.y * 0.93), width: hw + 32, height: 38);
       _pill(canvas, r);
+      if (ready) {
+        canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.height / 2)), Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = Color.fromRGBO(255, 120, 40, pulse));
+      }
       _hint.render(canvas, hint, Vector2(r.center.dx, r.center.dy), anchor: Anchor.center);
+    }
+
+    // Boss girişi: "BOSS · TROLL ZÜRAFA BARAJDA!"
+    final since = game.clock - game.bossIntroAt;
+    if (game.bossKick && game.phase == Phase.aiming && since < 2.4) {
+      final a = since < 0.2 ? since / 0.2 : (since > 2.0 ? (2.4 - since) / 0.4 : 1.0);
+      final y = s.y * 0.5;
+      canvas.drawRect(Rect.fromLTWH(0, y - 44, s.x, 88),
+          Paint()..color = Color.fromRGBO(120, 0, 40, 0.75 * a));
+      final boss = TextPaint(
+        style: TextStyle(
+            fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 6,
+            color: Color.fromRGBO(255, 210, 63, a)),
+      );
+      final name = TextPaint(
+        style: TextStyle(
+            fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1,
+            color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
+      );
+      boss.render(canvas, 'BOSS', Vector2(s.x / 2, y - 18), anchor: Anchor.center);
+      const title = 'TROLL ZÜRAFA BARAJDA!';
+      final tw = name.getLineMetrics(title).width;
+      canvas.save();
+      canvas.translate(s.x / 2, y + 14);
+      final fit = math.min(1.0, (s.x - 32) / tw);
+      canvas.scale(fit);
+      name.render(canvas, title, Vector2.zero(), anchor: Anchor.center);
+      canvas.restore();
     }
 
     final sim = game.sim;
