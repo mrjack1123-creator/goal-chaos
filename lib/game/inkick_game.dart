@@ -497,7 +497,10 @@ class PitchView extends PositionComponent
   /// Kenar yumuşatma: tarayıcıda (ve istenirse) 3B modeller [ssaa] kat büyük bir
   /// resme çizilip küçültülür; üçgen kenarlarındaki tırtıklar kaybolur.
   /// Telefonda çizim motoru kenarları zaten yumuşattığı için gerekmez.
-  static bool supersample = kIsWeb;
+  // Tarayıcıda her karede 2 kat resim çizmek kareyi 50–60 ms'ye çıkarıyordu (ölçüldü);
+  // bu yüzden yalnızca istenirse açık: adres sonuna ?aa=1 (ekran görüntüsü kalitesi için).
+  // iOS'ta çizim motoru (Impeller, MSAA) kenarları kendisi yumuşatır.
+  static bool supersample = kIsWeb && Uri.base.queryParameters['aa'] == '1';
 
   void _flush3D(Canvas canvas, Renderer3D r3) {
     if (!supersample) {
