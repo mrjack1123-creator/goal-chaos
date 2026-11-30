@@ -13,8 +13,10 @@ import '../physics/free_kick.dart';
 import '../physics/shot_fitter.dart';
 import '../physics/vec3.dart';
 import 'figures.dart';
+import 'hype_banner.dart';
 import 'kits.dart';
 import 'projector.dart';
+import 'scoring.dart';
 import 'sketch.dart';
 import 'stadium.dart';
 
@@ -38,7 +40,23 @@ class InkickGame extends FlameGame {
   int shots = 0;
   int goals = 0;
 
+  /// Toplam puan, arka arkaya gol sayısı ve tribün coşkusu (0..1).
+  int score = 0;
+  int streak = 0;
+  double hype = 0;
+  Shot? _lastShot;
+
+  /// Golün ya da heyecanlı anın tribüne verdiği geçici coşku (söner).
+  double _burst = 0;
+
+  /// Sahnedeki zaman (sn): figürlerin ve seyircinin hareketi için.
+  double clock = 0;
+
+  /// Seyircilerin o anki hareketliliği (0 sakin … 1 çılgın).
+  double get crowdEnergy => math.min(1, 0.1 + 0.3 * hype + _burst);
+
   late final Celebration celebration;
+  late final HypeBanner banner;
 
   @override
   Color backgroundColor() => const Color(0xFF2E7BD6);
@@ -49,6 +67,7 @@ class InkickGame extends FlameGame {
     add(PitchView());
     add(celebration = Celebration());
     add(Hud());
+    add(banner = HypeBanner());
   }
 
   @override
@@ -66,6 +85,7 @@ class InkickGame extends FlameGame {
       return;
     }
     sim = FlightSim(setup, shot);
+    _lastShot = shot;
     goalTime = null;
     phase = Phase.flying;
     shots++;
@@ -90,26 +110,46 @@ class InkickGame extends FlameGame {
   @override
   void update(double dt) {
     super.update(dt);
+    clock += dt;
+    _burst = math.max(0, _burst - dt * 0.22);
     final s = sim;
     if (s == null) return;
     if (phase == Phase.flying) {
       s.advance(math.min(dt, 0.25));
-      if (s.outcome != null) {
-        phase = Phase.result;
-        _resultTimer = 0;
-        if (s.outcome == Outcome.goal) {
-          goals++;
-          goalTime = s.time;
-          celebration.goal(big: s.topCorner);
-        } else if (s.outcome == Outcome.post) {
-          celebration.sparks(camera3d.project(s.ball.pos));
-        }
-      }
+      // Top kaleye yaklaşırken tribün heyecanlanır.
+      if (s.ball.pos.z > setup.distance * 0.6) _burst = math.max(_burst, 0.15);
+      if (s.outcome != null) _onOutcome(s);
     } else if (phase == Phase.result) {
       s.advance(math.min(dt, 0.25));
       _resultTimer += dt;
-      if (_resultTimer > 2.2) {
+      final wait = s.outcome == Outcome.goal ? HypeBanner.duration : 2.2;
+      if (_resultTimer > wait) {
         _nextKick(newSpot: s.outcome == Outcome.goal);
+      }
+    }
+  }
+
+  void _onOutcome(FlightSim s) {
+    phase = Phase.result;
+    _resultTimer = 0;
+    if (s.outcome == Outcome.goal) {
+      goals++;
+      streak++;
+      goalTime = s.time;
+      final report = Scoring.goalReport(sim: s, shot: _lastShot!, streak: streak);
+      score += report.total;
+      final before = hype;
+      hype = math.min(1, hype + Scoring.hypeGain(report.total));
+      // Güzel gol → daha çılgın tribün.
+      _burst = 0.55 + 0.45 * math.min(1, report.total / 450);
+      banner.show(report, hypeFrom: before, hypeTo: hype);
+      celebration.goal(big: s.topCorner || streak >= 3);
+    } else {
+      streak = 0;
+      hype *= 0.6;
+      if (s.outcome == Outcome.post) {
+        _burst = 0.45; // "Ooo!" — kıl payı
+        celebration.sparks(camera3d.project(s.ball.pos));
       }
     }
   }
@@ -293,7 +333,31 @@ class PitchView extends PositionComponent
   void _drawKeeper(Canvas c, Projector pr) {
     final sim = game.sim;
     final kx = sim?.keeperX ?? (-setup.ballX * 0.12).clamp(-1.0, 1.0);
-    drawKeeper(c, pr, x: kx, z: setup.distance - 0.3, lean: sim?.keeperLean ?? 0);
+    final out = sim?.outcome;
+    drawKeeper(
+      c,
+      pr,
+      x: kx,
+      z: setup.distance - 0.3,
+      lean: sim?.keeperLean ?? 0,
+      time: game.clock,
+      ready: sim == null || (sim.time < setup.keeper.reaction && out == null),
+      cheer: out == Outcome.saved || out == Outcome.wall || out == Outcome.miss,
+    );
+  }
+
+  /// Barajın o anki duruşu.
+  WallPose _wallPose() {
+    final sim = game.sim;
+    if (sim == null) return WallPose.idle;
+    return switch (sim.outcome) {
+      Outcome.goal => WallPose.despair,
+      Outcome.wall || Outcome.saved || Outcome.miss || Outcome.post => WallPose.cheer,
+      null => (sim.ball.pos.z > FreeKickSetup.wallDistance - 4 &&
+              sim.ball.pos.z < FreeKickSetup.wallDistance + 2)
+          ? WallPose.flinch
+          : WallPose.idle,
+    };
   }
 
   void _drawWall(Canvas c, Projector pr) {
@@ -304,9 +368,11 @@ class PitchView extends PositionComponent
           .toCamera(Vec3(setup.wallPlayerX(b), 0, wz))
           .z
           .compareTo(cam.toCamera(Vec3(setup.wallPlayerX(a), 0, wz)).z));
+    final pose = _wallPose();
     for (final i in order) {
       drawWallPlayer(c, pr, Vec3(setup.wallPlayerX(i), 0, wz),
-          FreeKickSetup.wallHeight, game.wallKit, i);
+          FreeKickSetup.wallHeight, game.wallKit, i,
+          time: game.clock, pose: pose);
     }
   }
 
@@ -524,6 +590,13 @@ class Hud extends Component with HasGameReference<InkickGame> {
   final _score = TextPaint(
     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFFFFFFFF)),
   );
+  final _small = TextPaint(
+    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFB9C2D8)),
+  );
+  final _tiny = TextPaint(
+    style: const TextStyle(
+        fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFE8ECF5), letterSpacing: 1.2),
+  );
   final _hint = TextPaint(
     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFFFFFFF)),
   );
@@ -553,13 +626,34 @@ class Hud extends Component with HasGameReference<InkickGame> {
   void render(Canvas canvas) {
     final s = game.size;
 
-    // Skor: gol / atış.
-    final scoreText = 'GOL  ${game.goals} / ${game.shots}';
-    final sw = _score.getLineMetrics(scoreText).width;
+    // Sağ üst: puan ve gol / atış.
+    final scoreText = '${game.score}';
+    final sub = '${game.goals}/${game.shots}';
+    final sw = _score.getLineMetrics(scoreText).width + _small.getLineMetrics(sub).width + 14;
     final scoreRect = Rect.fromLTWH(s.x - sw - 40, 14, sw + 28, 36);
     _pill(canvas, scoreRect);
-    _score.render(canvas, scoreText, Vector2(scoreRect.center.dx, scoreRect.center.dy),
-        anchor: Anchor.center);
+    _score.render(canvas, scoreText, Vector2(scoreRect.left + 14, scoreRect.center.dy),
+        anchor: Anchor.centerLeft);
+    _small.render(canvas, sub, Vector2(scoreRect.right - 14, scoreRect.center.dy),
+        anchor: Anchor.centerRight);
+
+    // Sol üst: tribün coşkusu çubuğu ve seri.
+    final barRect = Rect.fromLTWH(14, 14, math.min(150, s.x * 0.38), 36);
+    _pill(canvas, barRect);
+    final trackL = barRect.left + 14, trackR = barRect.right - 14;
+    _tiny.render(canvas, game.streak >= 2 ? 'COŞKU  ·  SERİ ${game.streak}' : 'COŞKU',
+        Vector2(trackL, barRect.top + 11), anchor: Anchor.centerLeft);
+    final track = RRect.fromLTRBR(trackL, barRect.top + 20, trackR, barRect.top + 27, const Radius.circular(4));
+    canvas.drawRRect(track, Paint()..color = const Color(0x44FFFFFF));
+    if (game.hype > 0.01) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(trackL, barRect.top + 20, trackL + (trackR - trackL) * game.hype,
+            barRect.top + 27, const Radius.circular(4)),
+        Paint()
+          ..shader = Gradient.linear(Offset(trackL, 0), Offset(trackR, 0),
+              [const Color(0xFFFFE14D), const Color(0xFFFF8A3D), const Color(0xFFFF3D6E)], const [0, 0.5, 1]),
+      );
+    }
 
     if (game.phase == Phase.aiming && game.stroke.isEmpty) {
       const hint = 'Toptan kaleye bir eğri çiz';
@@ -584,9 +678,13 @@ class Hud extends Component with HasGameReference<InkickGame> {
       final t = game.resultTime;
       final scale = t < 0.25 ? 0.4 + 0.8 * (t / 0.25) : 1.2 - 0.2 * math.min(1, (t - 0.25) / 0.2);
       canvas.save();
-      canvas.translate(s.x / 2, s.y * 0.45);
-      canvas.scale(scale);
-      _big(color).render(canvas, text, Vector2.zero(), anchor: Anchor.center);
+      canvas.translate(s.x / 2, s.y * (sim.outcome == Outcome.goal ? 0.4 : 0.45));
+      final big = _big(color);
+      // Dar ekranda uzun yazı ("DİREKTEN GOL!") taşmasın.
+      final width = big.getLineMetrics(text).width;
+      final fit = math.min(1.0, (s.x - 40) / (width * 1.2));
+      canvas.scale(scale * fit);
+      big.render(canvas, text, Vector2.zero(), anchor: Anchor.center);
       canvas.restore();
     }
   }

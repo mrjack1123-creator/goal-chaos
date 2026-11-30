@@ -54,53 +54,110 @@ void _head(Canvas c, Offset center, double r, Color skin, Color hair) {
       Paint()..color = const Color(0x33FFFFFF));
 }
 
-/// Kaleci: ayakta hazır bekler, atlarken gövdesi yana yatar.
-void drawKeeper(Canvas c, Projector pr, {required double x, required double z, required double lean}) {
+/// Barajdaki oyuncunun o anki hâli.
+enum WallPose {
+  /// Bekliyor: nefes alır, ağırlığını hafifçe bir ayaktan ötekine verir.
+  idle,
+
+  /// Top yaklaşıyor: büzülür, başını yana çevirir.
+  flinch,
+
+  /// Gol yedi: elleri başında.
+  despair,
+
+  /// Topu durdurdu ya da top dışarı gitti: kollar havada zıplar.
+  cheer,
+}
+
+/// Kaleci: beklerken parmak ucunda yaylanır, atlarken gövdesi yana yatar,
+/// kurtarınca kollarını kaldırır.
+void drawKeeper(
+  Canvas c,
+  Projector pr, {
+  required double x,
+  required double z,
+  required double lean,
+  double time = 0,
+  bool ready = false,
+  bool cheer = false,
+}) {
   final angle = lean * 1.1;
-  final feet = Vec3(x, 0, z);
+  // Beklerken parmak ucunda yaylanma.
+  final bob = ready ? 0.035 * (math.sin(time * 7) + 1) : 0.0;
+  final hop = cheer ? 0.25 * math.sin(time * 9).abs() : 0.0;
+  final feet = Vec3(x, bob + hop, z);
   Offset body(double up, double side) => pr.project(Vec3(
         feet.x + math.sin(angle) * up + math.cos(angle) * side,
-        math.max(0, math.cos(angle) * up - math.sin(angle) * side),
+        math.max(0, feet.y + math.cos(angle) * up - math.sin(angle) * side),
         feet.z,
       ));
   final ppm = pr.ppm(feet);
   const kit = Kit.keeper;
   const skin = Color(0xFFE0AC69);
 
-  _groundShadow(c, pr, Vec3(x + math.sin(angle) * 0.6, 0, z), 0.55 + lean.abs() * 0.5, 0.25, 0.28);
+  _groundShadow(c, pr, Vec3(x + math.sin(angle) * 0.6, 0, z), 0.55 + lean.abs() * 0.5, 0.25,
+      0.28 - (bob + hop) * 0.3);
 
-  // Bacaklar: çorap + şort.
+  // Hazır duruşta dizler hafif bükük.
+  final knee = ready ? 0.24 : 0.19;
   for (final s in const [-1.0, 1.0]) {
-    _limb(c, body(0.08, s * 0.24), body(0.5, s * 0.19), 0.15 * ppm, kit.socks);
-    _limb(c, body(0.5, s * 0.19), body(0.92, s * 0.11), 0.18 * ppm, kit.shorts);
-    // Krampon.
-    final foot = body(0.03, s * 0.26);
-    c.drawOval(Rect.fromCenter(center: foot, width: 0.2 * ppm, height: 0.09 * ppm),
+    _limb(c, body(0.08, s * 0.26), body(0.5, s * knee), 0.15 * ppm, kit.socks);
+    _limb(c, body(0.5, s * knee), body(0.92, s * 0.11), 0.18 * ppm, kit.shorts);
+    c.drawOval(Rect.fromCenter(center: body(0.03, s * 0.28), width: 0.2 * ppm, height: 0.09 * ppm),
         Paint()..color = const Color(0xFF111111));
   }
-  // Gövde.
   _limb(c, body(0.98, 0), body(1.44, 0), 0.42 * ppm, kit.shirt);
-  // Kollar yukarı ve dışarı açık, eldivenler.
+  // Kollar: beklerken önde ve açık, atlarken/sevinirken yukarıda.
+  final armsHigh = cheer || lean.abs() > 0.15 || !ready;
   for (final s in const [-1.0, 1.0]) {
-    _limb(c, body(1.45, s * 0.2), body(1.78, s * 0.45), 0.12 * ppm, kit.shirt);
-    _limb(c, body(1.78, s * 0.45), body(2.05, s * 0.58), 0.11 * ppm, kit.shirt);
-    final glove = body(2.1, s * 0.6);
-    c.drawCircle(glove, 0.085 * ppm, Paint()..color = const Color(0xFF222222));
-    c.drawCircle(glove, 0.075 * ppm, Paint()..color = const Color(0xFFFF7A1A));
+    final wave = ready ? 0.05 * math.sin(time * 3 + s) : 0.0;
+    final elbow = armsHigh ? body(1.78, s * 0.45) : body(1.3, s * (0.5 + wave));
+    final hand = armsHigh ? body(2.08, s * (cheer ? 0.45 : 0.58)) : body(1.45, s * (0.68 + wave));
+    _limb(c, body(1.45, s * 0.2), elbow, 0.12 * ppm, kit.shirt);
+    _limb(c, elbow, hand, 0.11 * ppm, kit.shirt);
+    c.drawCircle(hand, 0.085 * ppm, Paint()..color = const Color(0xFF222222));
+    c.drawCircle(hand, 0.075 * ppm, Paint()..color = const Color(0xFFFF7A1A));
   }
   _limb(c, body(1.48, 0), body(1.56, 0), 0.1 * ppm, skin);
   _head(c, body(1.72, 0), 0.12 * ppm, skin, _hairs[0]);
 }
 
-/// Baraj oyuncusu: yüzü topa (kameraya) dönük, elleri önde.
-void drawWallPlayer(Canvas c, Projector pr, Vec3 feet, double height, Kit kit, int index) {
+/// Baraj oyuncusu: yüzü topa (kameraya) dönük.
+/// [time] saniye; her oyuncu kendi ritminde hareket eder.
+void drawWallPlayer(
+  Canvas c,
+  Projector pr,
+  Vec3 feet,
+  double height,
+  Kit kit,
+  int index, {
+  double time = 0,
+  WallPose pose = WallPose.idle,
+}) {
   final ppm = pr.ppm(feet);
-  final k = height / 1.85;
-  Offset at(double up, double side) => pr.project(Vec3(feet.x + side, up * k, feet.z));
+  final phase = index * 1.7;
   final skin = _skins[(index * 5 + 2) % _skins.length];
   final hair = _hairs[(index * 3 + 1) % _hairs.length];
 
-  _groundShadow(c, pr, feet, 0.32, 0.2, 0.3);
+  // Duruşa göre: boy, gövde kayması, zıplama.
+  var k = height / 1.85;
+  var sway = 0.0, lift = 0.0, headTurn = 0.0;
+  switch (pose) {
+    case WallPose.idle:
+      k *= 1 + 0.012 * math.sin(time * 2.2 + phase); // nefes
+      sway = 0.03 * math.sin(time * 0.9 + phase); // ağırlık aktarma
+    case WallPose.flinch:
+      k *= 0.93;
+      headTurn = index.isEven ? 0.06 : -0.06;
+    case WallPose.despair:
+      sway = 0.02 * math.sin(time * 1.5 + phase);
+    case WallPose.cheer:
+      lift = 0.18 * math.sin(time * 8 + phase).abs();
+  }
+  Offset at(double up, double side) =>
+      pr.project(Vec3(feet.x + side + sway * up / 1.85, lift + up * k, feet.z));
+
+  _groundShadow(c, pr, feet, 0.32, 0.2, 0.3 - lift);
 
   for (final s in const [-1.0, 1.0]) {
     _limb(c, at(0.08, s * 0.12), at(0.48, s * 0.11), 0.13 * ppm, kit.socks);
@@ -110,11 +167,30 @@ void drawWallPlayer(Canvas c, Projector pr, Vec3 feet, double height, Kit kit, i
         Paint()..color = const Color(0xFF111111));
   }
   _limb(c, at(1.0, 0), at(1.42, 0), 0.4 * ppm, kit.shirt);
-  // Kollar aşağı, eller önde birleşir (topa karşı korunma).
+
   for (final s in const [-1.0, 1.0]) {
-    _limb(c, at(1.45, s * 0.21), at(1.12, s * 0.2), 0.11 * ppm, kit.shirt);
-    _limb(c, at(1.12, s * 0.2), at(0.92, s * 0.04), 0.1 * ppm, skin);
+    final shoulder = at(1.45, s * 0.21);
+    final (Offset elbow, Offset hand) = switch (pose) {
+      // Eller önde birleşir (topa karşı korunma).
+      WallPose.idle || WallPose.flinch => (at(1.12, s * 0.2), at(0.92, s * 0.04)),
+      // Eller başta.
+      WallPose.despair => (at(1.78, s * 0.34), at(1.82, s * 0.1)),
+      // Kollar havada, sallanır.
+      WallPose.cheer => (
+          at(1.78, s * 0.3),
+          at(2.12 + 0.05 * math.sin(time * 10 + s), s * 0.4),
+        ),
+    };
+    _limb(c, shoulder, elbow, 0.11 * ppm, kit.shirt);
+    _limb(c, elbow, hand, 0.1 * ppm, skin);
   }
   _limb(c, at(1.47, 0), at(1.55, 0), 0.1 * ppm, skin);
-  _head(c, at(1.71, 0), 0.115 * ppm, skin, hair);
+  _head(c, at(1.71, headTurn), 0.115 * ppm, skin, hair);
+
+  // Elleri başta olunca eller başın önünde görünsün.
+  if (pose == WallPose.despair) {
+    for (final s in const [-1.0, 1.0]) {
+      c.drawCircle(at(1.82, s * 0.1), 0.055 * ppm, Paint()..color = skin);
+    }
+  }
 }

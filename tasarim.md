@@ -88,9 +88,13 @@ Her bölümün bir görevi vardır, örneğin:
 - Stadyumlar ilerledikçe tepki hızlanır, tahmin isabeti artar. Falsolu toplar kalecinin tahminini şaşırtır. Bu yüzden falsolu vuruş ödüllendirilir.
 - Kaleci hiçbir zaman "hile" yapmaz: bir doksan vuruşu her zaman kurtarılamaz olmalıdır.
 
-### 4.4 Puan ve kombo
-- Gol: 100 · Doksan: +150 · Direkten içeri: +75 · Falso bonusu (eğrilik miktarına göre) · Barajın üstünden/yanından dolanma: +50.
-- **Kombo:** Arka arkaya gollerde çarpan artar (×1, ×1.5, ×2 …). Kaçırınca sıfırlanır.
+### 4.4 Puan, seri ve tribün coşkusu
+- Gol: 100 · Doksan: +150 · Direkten içeri: +75 · Falso bonusu (eğriliğe göre en çok +80) · Barajın üstünden ya da yanından dolanma: +50.
+- **Seri:** Arka arkaya gollerde çarpan artar (×1, ×1.5, ×2 … en çok ×3). Kaçırınca sıfırlanır. Seri adları: ISINDI! → ÇİFTE! → HAT-TRICK! → DURDURULAMAZ! → EFSANE!
+- **Coşku bandı:** Golden sonra ekranın altından eğik bir panel kayarak gelir. Panelde seri adı ve yıldızlar, puan dökümü (satır satır belirir), sayarak artan toplam ve dolan **Tribün Coşkusu** çubuğu var. Çubuk dolunca "TRİBÜNLER COŞTU!" yazar ve parlar. (Görünüm bizim; başka bir oyunun ekranı kopyalanmaz.)
+- **Tribün coşkusu (0–100):** Güzel goller çubuğu daha çok doldurur, kaçırınca azalır. Sol üstte küçük bir çubuk olarak hep görünür.
+- **Seyirci tepkisi:** Coşku arttıkça seyirciler daha hızlı ve yüksek zıplar, kollarını kaldırır, atkı sallar, tribünde flaşlar patlar. Top kaleye yaklaşırken tribün kıpırdanır, direkte "Ooo!" diye ayağa kalkar.
+- **Oyuncu tepkisi:** Baraj beklerken nefes alıp ağırlığını değiştirir, top yaklaşınca irkilip başını çevirir, gol yiyince ellerini başına koyar, topu durdurunca kollar havada zıplar. Kaleci beklerken parmak ucunda yaylanır, kurtarınca sevinir.
 
 ### 4.5 Açılan şeyler (yıldızla, para ile değil)
 - **Top desenleri:** Hepsi bizim tasarımımız (yıldızlı, çizgili, spiral, alev…). Hiçbiri gerçek bir markanın topuna benzemez.
