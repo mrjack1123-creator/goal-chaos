@@ -58,6 +58,13 @@ class Camera {
     );
   }
 
+  /// Dünya noktasının kamera koordinatı (z = kameranın önündeki uzaklık).
+  Vec3 toCamera(Vec3 p) => _toCamera(p);
+
+  /// Kamera koordinatındaki bir noktayı ekrana izdüşürür (z > 0 olmalı).
+  Offset projectCamera(Vec3 c) =>
+      Offset(width / 2 + focal * c.x / c.z, principalY - focal * c.y / c.z);
+
   Offset project(Vec3 p) {
     final c = _toCamera(p);
     final z = c.z < 0.3 ? 0.3 : c.z;

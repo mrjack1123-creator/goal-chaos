@@ -64,7 +64,7 @@ class FreeKickSetup {
       wallX + (i - (wallCount - 1) / 2) * wallPlayerWidth;
 }
 
-/// Kalecinin yeteneği. Defterler ilerledikçe artar.
+/// Kalecinin yeteneği. Stadyumlar ilerledikçe artar.
 class KeeperSkill {
   /// Vuruştan sonra hareket etmeden önce bekleme (sn).
   final double reaction;
