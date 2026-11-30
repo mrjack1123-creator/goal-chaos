@@ -34,20 +34,23 @@ class BodyMesh {
       : outPos = Float64List(mesh.pos.length),
         outNrm = Float64List(mesh.pos.length);
 
-  static BodyMesh? _high, _low, _far;
+  /// Ayrıntı seviyeleri (ızgara hücresi, m): yakın (şutçu), orta, uzak (baraj, kaleci).
+  static const lodCells = [0.021, 0.034, 0.046];
 
-  /// Yakın karakterler (şutçu) için sık, uzaktakiler için seyrek ağ.
-  static BodyMesh get high => _high ??= BodyMesh._build(0.021);
-  static BodyMesh get low => _low ??= BodyMesh._build(0.034);
+  static final Map<(int, Build), BodyMesh> _cache = {};
 
-  /// Uzaktaki (ekranda küçük: baraj, kaleci) karakterler için en seyrek ağ.
-  static BodyMesh get far => _far ??= BodyMesh._build(0.046);
+  /// [lod] ayrıntı seviyesinde, [build] vücut yapısında ağ (bir kez üretilir).
+  static BodyMesh of(int lod, Build build) =>
+      _cache.putIfAbsent((lod, build), () => BodyMesh._build(lodCells[lod], build));
 
-  /// Ağları yükleme sırasında hazırlar (ilk karede donma olmasın).
+  /// Ağları yükleme sırasında hazırlar (ilk karede donma olmasın). Yakın seviye yalnızca
+  /// şutçunun yapısı için; orta ve uzak bütün yapılar için.
   static void warmUp() {
-    _high ??= BodyMesh._build(0.021);
-    _low ??= BodyMesh._build(0.034);
-    _far ??= BodyMesh._build(0.046);
+    of(0, Build.athletic);
+    for (final b in Build.values) {
+      of(1, b);
+      of(2, b);
+    }
   }
 
   /// Dinlenme duruşu: dik, kollar 25° açık, avuçlar içe.
@@ -57,7 +60,8 @@ class BodyMesh {
         handR: Vec3(0.47, 0.9, -0.02),
       ));
 
-  static BodyMesh _build(double cell) {
+  static BodyMesh _build(double cell, Build bld) {
+    final sw = bld.shoulder, ww = bld.waist, hw = bld.hip, lm = bld.limb;
     final b = restBones();
     final p = b[16].a.lerp(b[16].b, 0.5); // leğen ortası
     final py = p.y;
@@ -65,29 +69,36 @@ class BodyMesh {
 
     // Anatomik şekiller. Yüz −z yönüne bakar.
     double field(double x, double y, double z) {
-      // Gövde: göğüs kafesi, bel, kalça; arkada kürek kemikleri; üstte trapez.
-      var d = sdEllipsoid(x, y, z, 0, py + 0.33, 0.005, 0.168, 0.17, 0.112);
-      d = smin(d, sdEllipsoid(x, y, z, 0, py + 0.17, 0.0, 0.142, 0.13, 0.1), 0.06);
-      d = smin(d, sdEllipsoid(x, y, z, 0, py + 0.0, 0.008, 0.165, 0.125, 0.112), 0.06);
-      // Kalça arkası (kaba etler) ve göğüs önü.
-      d = smin(d, sdEllipsoid(x, y, z, -0.07, py - 0.03, 0.05, 0.085, 0.1, 0.075), 0.04);
-      d = smin(d, sdEllipsoid(x, y, z, 0.07, py - 0.03, 0.05, 0.085, 0.1, 0.075), 0.04);
-      d = smin(d, sdEllipsoid(x, y, z, -0.075, py + 0.36, -0.06, 0.08, 0.07, 0.06), 0.04);
-      d = smin(d, sdEllipsoid(x, y, z, 0.075, py + 0.36, -0.06, 0.08, 0.07, 0.06), 0.04);
-      // Trapez: boyundan omuzlara inen yumuşak eğim.
+      // Erkek gövdesi (V biçimi): geniş göğüs kafesi ve omuz, ince bel, dar kalça.
+      // Göğüs önü tek, yassı bir kas plakası (ayrı yuvarlak şekiller yok: kadın göğsü gibi durmasın).
+      var d = sdEllipsoid(x, y, z, 0, py + 0.33, 0.008, 0.172 * sw, 0.17, 0.108);
+      // Bel ve kalça erkek gibi: bel neredeyse göğüs kadar geniş, kalça belden dar (kum saati yok).
+      d = smin(d, sdEllipsoid(x, y, z, 0, py + 0.17, 0.0, 0.152 * ww, 0.14, 0.1 * bld.belly), 0.07);
+      d = smin(d, sdEllipsoid(x, y, z, 0, py + 0.02, 0.008, 0.142 * hw, 0.12, 0.1), 0.06);
+      // Göğüs kası: geniş, ince, düz plaka (iki yuvarlak değil).
+      d = smin(d, sdEllipsoid(x, y, z, 0, py + 0.355, -0.045, 0.15 * sw, 0.075, 0.05), 0.05);
+      // Karın (iri yapıda öne çıkar).
+      if (bld.belly > 1.05) {
+        d = smin(d, sdEllipsoid(x, y, z, 0, py + 0.14, -0.04, 0.12 * ww, 0.12, 0.08 * bld.belly), 0.06);
+      }
+      // Kalça arkası: düz ve küçük (yuvarlak değil).
+      d = smin(d, sdEllipsoid(x, y, z, 0, py - 0.03, 0.04, 0.12 * hw, 0.08, 0.06), 0.04);
+      // Sırt: geniş kanat kasları (V biçimini arkadan da verir).
+      d = smin(d, sdEllipsoid(x, y, z, 0, py + 0.3, 0.05, 0.16 * sw, 0.13, 0.06), 0.05);
+      // Trapez: boyundan omuzlara inen kas.
       for (final s in const [-1.0, 1.0]) {
-        d = smin(d, sdRoundCone(x, y, z, 0, py + 0.5, 0.01, s * 0.17, py + 0.445, 0.01, 0.055, 0.05), 0.05);
+        d = smin(d, sdRoundCone(x, y, z, 0, py + 0.5, 0.01, s * 0.18 * sw, py + 0.445, 0.01, 0.06, 0.054), 0.05);
         // Omuz kası (deltoid).
         final sh = j(s < 0 ? 3 : 6);
-        d = smin(d, sdEllipsoid(x, y, z, sh.x + s * 0.012, sh.y - 0.02, sh.z, 0.068, 0.085, 0.07), 0.035);
+        d = smin(d, sdEllipsoid(x, y, z, sh.x + s * 0.016 * sw, sh.y - 0.02, sh.z, 0.072 * lm, 0.088, 0.072 * lm), 0.035);
       }
       // Boyun (baş ayrı çizilir: saç ve yüz ayrıntıları ona göre sıralanır).
       d = smin(d, sdRoundCone(x, y, z, 0, py + 0.46, 0.012, 0, py + 0.64, 0.006, 0.06, 0.05), 0.035);
       // Kollar: üst kol (pazu), ön kol, el.
       for (final (ua, fa, _) in const [(3, 4, 5), (6, 7, 8)]) {
         final s = j(ua), e = j(ua, true), h = j(fa, true);
-        d = smin(d, sdRoundCone(x, y, z, s.x, s.y, s.z, e.x, e.y, e.z, 0.058, 0.043), 0.03);
-        d = smin(d, sdRoundCone(x, y, z, e.x, e.y, e.z, h.x, h.y, h.z, 0.045, 0.031), 0.02);
+        d = smin(d, sdRoundCone(x, y, z, s.x, s.y, s.z, e.x, e.y, e.z, 0.062 * lm, 0.045 * lm), 0.03);
+        d = smin(d, sdRoundCone(x, y, z, e.x, e.y, e.z, h.x, h.y, h.z, 0.047 * lm, 0.032 * lm), 0.02);
         final dir = (h - e).normalized;
         final hm = h + dir * 0.045;
         d = smin(d, sdEllipsoid(x, y, z, hm.x, hm.y, hm.z, 0.03, 0.05, 0.022), 0.02);
@@ -95,9 +106,9 @@ class BodyMesh {
       // Bacaklar: uyluk, diz, baldır, bilek, krampon.
       for (final (th, sh, ft) in const [(9, 10, 11), (12, 13, 14)]) {
         final hp = j(th), kn = j(th, true), an = j(sh, true);
-        d = smin(d, sdRoundCone(x, y, z, hp.x, hp.y + 0.03, hp.z, kn.x, kn.y, kn.z, 0.098, 0.058), 0.045);
+        d = smin(d, sdRoundCone(x, y, z, hp.x, hp.y + 0.03, hp.z, kn.x, kn.y, kn.z, 0.096 * lm, 0.058 * lm), 0.045);
         final calf = kn.lerp(an, 0.33) + const Vec3(0, 0, 0.018);
-        d = smin(d, sdRoundCone(x, y, z, kn.x, kn.y, kn.z, calf.x, calf.y, calf.z, 0.056, 0.062), 0.03);
+        d = smin(d, sdRoundCone(x, y, z, kn.x, kn.y, kn.z, calf.x, calf.y, calf.z, 0.056 * lm, 0.064 * lm), 0.03);
         d = smin(d, sdRoundCone(x, y, z, calf.x, calf.y, calf.z, an.x, an.y, an.z, 0.062, 0.035), 0.03);
         final toe = j(ft, true);
         final heel = an + const Vec3(0, -0.06, 0.035);
@@ -244,4 +255,15 @@ class BodyMesh {
 class _Frame {
   final Vec3 o, x, y, z;
   _Frame(this.o, this.x, this.y, this.z);
+}
+
+/// Vücut yapısı: omuz, bel, kalça genişliği, kol/bacak kalınlığı, karın.
+enum Build {
+  athletic(shoulder: 1.0, waist: 1.0, hip: 1.0, limb: 1.0, belly: 1.0),
+  slim(shoulder: 0.9, waist: 0.88, hip: 0.92, limb: 0.86, belly: 0.9),
+  stocky(shoulder: 1.1, waist: 1.12, hip: 1.05, limb: 1.14, belly: 1.25);
+
+  final double shoulder, waist, hip, limb, belly;
+  const Build({required this.shoulder, required this.waist, required this.hip, required this.limb,
+      required this.belly});
 }

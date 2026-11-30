@@ -34,6 +34,15 @@ class InkickGame extends FlameGame {
   final _rng = math.Random();
   FreeKickSetup setup = FreeKickSetup.standard();
   Kit wallKit = Kit.samples.first;
+
+  /// Rakip takımın kimliği: barajdaki oyuncular ve kaleci bu tohumdan üretilir.
+  /// Aynı takım her maçta aynı kişilerle çıkar; takım değişince yüzler de değişir.
+  int teamSeed = 1;
+  late List<Look> wallLooks = _peopleFor(teamSeed, wallKit);
+  late Look keeperLook = Look.person(teamSeed * 31 + 97, Kit.keeper, keeper: true);
+
+  static List<Look> _peopleFor(int seed, Kit kit) =>
+      [for (var i = 0; i < 6; i++) Look.person(seed * 31 + i, kit)];
   late Camera camera3d;
 
   Phase phase = Phase.aiming;
@@ -189,6 +198,9 @@ class InkickGame extends FlameGame {
       );
       if (boss) bossIntroAt = clock;
       wallKit = Kit.samples[_rng.nextInt(Kit.samples.length)];
+      teamSeed = 1 + _rng.nextInt(1 << 20);
+      wallLooks = _peopleFor(teamSeed, wallKit);
+      keeperLook = Look.person(teamSeed * 31 + 97, Kit.keeper, keeper: true);
       camera3d = Camera.forSetup(setup, size.x, size.y);
     }
     pitch = FlightSim(setup);
@@ -472,13 +484,13 @@ class PitchView extends PositionComponent
 
     // 3) 3B modeller: direkler, kaleci, baraj, top. Hepsi birlikte derinliğe göre sıralanır.
     drawPosts(r3, [for (var i = 0; i < w.posts.length; i++) _wobbled(w, i)]);
-    drawHuman(r3, w.keeper.body.bones, Look.keeperLook);
+    drawHuman(r3, w.keeper.body.bones, game.keeperLook);
     drawHuman(r3, game.kicker.body.bones, Look.kickerLook);
     for (var i = 0; i < w.wall.length; i++) {
       if (i == setup.giraffeIndex) {
         drawGiraffe(r3, w.wall[i].bones, game.wallKit, hide: game.giraffeHide);
       } else {
-        drawHuman(r3, w.wall[i].bones, Look.forWall(game.wallKit, i));
+        drawHuman(r3, w.wall[i].bones, game.wallLooks[i % game.wallLooks.length]);
       }
     }
     final fire = game.adrenalineReady || (game.powerShot && game.phase == Phase.flying);

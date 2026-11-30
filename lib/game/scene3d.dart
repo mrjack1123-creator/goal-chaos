@@ -13,46 +13,88 @@ import '../render3d/renderer.dart';
 import 'body_mesh.dart';
 import 'kits.dart';
 
-/// Bir oyuncunun görünüşü: forma, ten, saç, saç modeli, krampon.
+/// Bir oyuncunun kimliği ve görünüşü: forma, ten, saç ve saç modeli, sakal/bıyık,
+/// vücut yapısı, göz ve kaş, baş biçimi, krampon. Her oyuncu ayrı bir kişidir.
 class Look {
   final Kit kit;
   final Color skin;
   final Color hair;
   final HairStyle hairStyle;
+  final FacialHair facialHair;
+  final Build build;
   final Color boots;
   final bool keeper;
+
+  /// Göz büyüklüğü, kaş kalınlığı, baş büyüklüğü (1 = ortalama).
+  final double eyeScale, browScale, headScale;
+
   const Look(this.kit, this.skin, this.hair,
-      {this.hairStyle = HairStyle.short, this.boots = const Color(0xFF15161A), this.keeper = false});
+      {this.hairStyle = HairStyle.short,
+      this.facialHair = FacialHair.none,
+      this.build = Build.athletic,
+      this.boots = const Color(0xFF15161A),
+      this.keeper = false,
+      this.eyeScale = 1,
+      this.browScale = 1,
+      this.headScale = 1});
 
   static const skins = [
-    Color(0xFFF1C9A0), Color(0xFFC68642), Color(0xFFE0AC69),
-    Color(0xFF8D5524), Color(0xFFFFDBAC), Color(0xFF5C3A21),
+    Color(0xFFF1C9A0), Color(0xFFC68642), Color(0xFFE0AC69), Color(0xFF8D5524),
+    Color(0xFFFFDBAC), Color(0xFF5C3A21), Color(0xFFD6A27A), Color(0xFFA0663C),
   ];
   static const hairs = [
-    Color(0xFF231710), Color(0xFF111111), Color(0xFF6B4423), Color(0xFFD9B26F), Color(0xFF9A3B1E),
+    Color(0xFF231710), Color(0xFF111111), Color(0xFF6B4423), Color(0xFFD9B26F),
+    Color(0xFF9A3B1E), Color(0xFF3B2A1E), Color(0xFF8A8A8A),
   ];
 
-  /// Krampon renkleri: siyah, beyaz, neon turuncu, elektrik mavisi, neon yeşil.
+  /// Krampon renkleri: siyah, beyaz, neon turuncu, elektrik mavisi, neon yeşil, kırmızı.
   static const bootColors = [
-    Color(0xFF15161A), Color(0xFFF2F2F2), Color(0xFFFF6A1A), Color(0xFF2F6BFF), Color(0xFF9CFF3A),
+    Color(0xFF15161A), Color(0xFFF2F2F2), Color(0xFFFF6A1A), Color(0xFF2F6BFF),
+    Color(0xFF9CFF3A), Color(0xFFE53935),
   ];
 
-  factory Look.forWall(Kit kit, int i) => Look(
-        kit,
-        skins[(i * 5 + 2) % skins.length],
-        hairs[(i * 3 + 1) % hairs.length],
-        hairStyle: const [HairStyle.short, HairStyle.curly, HairStyle.long, HairStyle.short, HairStyle.buzz, HairStyle.bald][(i * 2 + 1) % 6],
-        boots: bootColors[(i * 3 + 2) % bootColors.length],
-      );
+  /// [seed]'den tutarlı bir kişi üretir: aynı tohum her zaman aynı kişiyi verir
+  /// (aynı takımın oyuncuları her maçta aynı yüzlerle çıkar).
+  factory Look.person(int seed, Kit kit, {bool keeper = false}) {
+    final r = math.Random(seed * 7919 + 17);
+    T pick<T>(List<T> l) => l[r.nextInt(l.length)];
+    final skin = pick(skins);
+    var style = pick(const [
+      HairStyle.short, HairStyle.short, HairStyle.buzz, HairStyle.curly, HairStyle.long,
+      HairStyle.bald, HairStyle.mohawk, HairStyle.afro,
+    ]);
+    var hair = pick(hairs);
+    // Gri saç yalnızca arada bir; afro koyu saçla.
+    if (hair == const Color(0xFF8A8A8A) && r.nextDouble() < 0.6) hair = hairs[0];
+    if (style == HairStyle.afro) hair = r.nextBool() ? hairs[1] : hairs[0];
+    if (keeper && style == HairStyle.afro) style = HairStyle.short;
+    return Look(
+      kit,
+      skin,
+      hair,
+      hairStyle: style,
+      facialHair: pick(const [
+        FacialHair.none, FacialHair.none, FacialHair.stubble, FacialHair.beard,
+        FacialHair.mustache, FacialHair.goatee,
+      ]),
+      build: pick(const [Build.athletic, Build.athletic, Build.slim, Build.stocky]),
+      boots: pick(bootColors),
+      keeper: keeper,
+      eyeScale: 0.85 + r.nextDouble() * 0.3,
+      browScale: 0.8 + r.nextDouble() * 0.7,
+      headScale: 0.95 + r.nextDouble() * 0.1,
+    );
+  }
 
+  /// Bizim oyuncumuz (şutçu): sabit kimlik. Kısa saç, hafif sakal, atletik.
   static const kickerLook = Look(Kit.home, Color(0xFFC68642), Color(0xFF111111),
-      hairStyle: HairStyle.curly, boots: Color(0xFF9CFF3A));
-
-  static const keeperLook = Look(Kit.keeper, Color(0xFFE0AC69), Color(0xFF231710),
-      hairStyle: HairStyle.short, boots: Color(0xFF15161A), keeper: true);
+      hairStyle: HairStyle.short, facialHair: FacialHair.stubble, boots: Color(0xFF9CFF3A),
+      browScale: 1.2);
 }
 
-enum HairStyle { short, buzz, long, bald, curly }
+enum HairStyle { short, buzz, long, bald, curly, mohawk, afro }
+
+enum FacialHair { none, stubble, beard, mustache, goatee }
 
 /// İnsanı çizer. Vücut tek parça, dikişsiz bir ağdır (bkz. [BodyMesh]): gövde,
 /// omuzlar, boyun, kollar, eller ve bacaklar yumuşakça kaynaşmış tek yüzey; iskelete
@@ -72,7 +114,8 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
   final pelvis = bones[16].a.lerp(bones[16].b, 0.5);
   // Ekrandaki boyuta göre ayrıntı: yakın (şutçu) sık, orta seyrek, uzak (baraj, kaleci) en seyrek.
   final ppm = r.cam.pixelsPerMeter(pelvis);
-  final bm = ppm > 140 ? BodyMesh.high : (ppm > 100 ? BodyMesh.low : BodyMesh.far);
+  final lod = ppm > 140 ? 0 : (ppm > 100 ? 1 : 2);
+  final bm = BodyMesh.of(lod, lod == 0 ? Build.athletic : look.build);
   bm.skin(bones);
   r.mesh(bm.outPos, bm.outNrm, _noColors(bm), bm.mesh.tris,
       gloss: 0.16, palette: _palette(look), uv: _uvFor(bm));
@@ -100,21 +143,28 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
       case Part.head:
         final ab = b.b - b.a;
         final upH = ab.lengthSquared < 1e-9 ? up : ab.normalized;
-        r.capsule(b.a, b.b, b.r, (n, p) => _headColor(n, upH, face, look),
+        r.capsule(b.a, b.b, b.r * look.headScale, (n, p) => _headColor(n, upH, face, look),
             flat: b.flat, gloss: 0.28, zBias: 0.2);
       case Part.hair:
         // Tek saç sistemi: başın üstünde ve arkasında duran saç hacmi (iskelette yerel
         // konumlu, karakterle döner). Kel ve kazınmışta yok.
-        if (look.hairStyle == HairStyle.bald || look.hairStyle == HairStyle.buzz) continue;
-        final rr = b.r * (look.hairStyle == HairStyle.curly ? 1.08 : 1.0);
-        r.capsule(b.a, b.a, rr, null, color: look.hair, gloss: 0.3, zBias: 0.25);
+        final hs = look.hairStyle;
+        if (hs == HairStyle.bald || hs == HairStyle.buzz) continue;
+        if (hs == HairStyle.mohawk) {
+          // Mohikan: yanlar kazınmış, tepede önden arkaya bir sırt.
+          final c = b.a + up * (b.r * 0.55);
+          r.capsule(c + face * (b.r * 0.55), c - face * (b.r * 0.75) - up * (b.r * 0.15), b.r * 0.3, null,
+              color: look.hair, rb: b.r * 0.22, gloss: 0.3, zBias: 0.25);
+          continue;
+        }
+        final rr = b.r * switch (hs) { HairStyle.curly => 1.08, HairStyle.afro => 1.4, _ => 1.0 };
+        final cc = hs == HairStyle.afro ? b.a + up * (b.r * 0.2) : b.a;
+        r.capsule(cc, cc, rr, null, color: look.hair, gloss: 0.3, zBias: 0.25);
         if (look.hairStyle == HairStyle.long) {
-          // Uzun saç: arkaya ve iki yana düşen tutamlar.
-          for (final s in const [-1.0, 1.0]) {
-            final top = b.a + side * (s * rr * 0.6) - face * (rr * 0.35);
-            r.capsule(top, top - up * 0.16 - face * 0.02, rr * 0.42, null,
-                color: look.hair, rb: rr * 0.3, gloss: 0.3, zBias: 0.25);
-          }
+          // Uzun saç: ensede tek, geniş ve yassı bir kütle (ayrı tutamlar değil).
+          final top = b.a - face * (rr * 0.35);
+          r.capsule(top, top - up * 0.14 - face * 0.02, rr * 0.92, null,
+              color: look.hair, rb: rr * 0.7, flat: 0.6, gloss: 0.3, zBias: 0.24);
         }
         if (look.hairStyle == HairStyle.curly) {
           // Kıvırcık: yalnızca arka ve üst yarıda küçük tutamlar.
@@ -125,16 +175,23 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
           }
         }
       case Part.eye:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false, zBias: 0.3);
+        r.capsule(b.a, b.b, b.r * look.eyeScale, null,
+            color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false, zBias: 0.3);
       case Part.pupil:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false, zBias: 0.32);
+        r.capsule(b.a, b.b, b.r * (0.9 + 0.1 * look.eyeScale), null,
+            color: const Color(0xFF1A1220), gloss: 1, ink: false, zBias: 0.32);
       case Part.brow:
-        r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false, zBias: 0.3);
+        r.capsule(b.a, b.b, b.r * look.browScale, null,
+            color: shade(look.hair, -0.25), ink: false, zBias: 0.3);
       case Part.mouth:
         r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A1416), gloss: 0.3, ink: false, zBias: 0.3);
       case Part.neck when b.cosmetic:
-        // Burun ve kulaklar.
-        r.capsule(b.a, b.b, b.r, null, color: skin, rb: b.rb, gloss: 0.24, ink: false, zBias: 0.28);
+        // Burun (iki uçlu) ve kulaklar (tek nokta). Kulak küçük, başa yakın, ten renginde.
+        final ear = (b.b - b.a).lengthSquared < 1e-9;
+        r.capsule(ear ? b.a + (headC - b.a) * 0.25 : b.a, ear ? b.a + (headC - b.a) * 0.25 : b.b,
+            ear ? b.r * 0.72 : b.r, null,
+            color: ear ? shade(skin, -0.06) : skin, rb: ear ? null : b.rb, gloss: 0.2, ink: false,
+            zBias: ear ? 0.18 : 0.28);
       default:
     }
   }
@@ -147,8 +204,31 @@ Color _headColor(Vec3 n, Vec3 up, Vec3 face, Look look) {
   final side = up.cross(face).normalized;
   final ny = n.dot(up), ax = n.dot(side).abs();
   final nf = n.dot(face); // + yüz tarafı, − ense
+  // Sakal, bıyık, keçi sakal ve kirli sakal (yüzün alt kısmı).
+  final fh = look.facialHair;
+  if (fh != FacialHair.none) {
+    final jaw = nf > -0.15 && ny < -0.2;
+    final sideburn = ax > 0.62 && ny < 0.05 && nf > -0.35 && nf < 0.6;
+    final lip = nf > 0.72 && ny > -0.3 && ny < -0.17 && ax < 0.38;
+    final chin = nf > 0.45 && ny < -0.42 && ax < 0.3;
+    final dark = shade(look.hair, -0.1);
+    switch (fh) {
+      case FacialHair.beard when jaw || sideburn || lip:
+        return dark;
+      case FacialHair.stubble when jaw || sideburn || lip:
+        return Color.lerp(look.skin, dark, 0.45)!;
+      case FacialHair.mustache when lip:
+        return dark;
+      case FacialHair.goatee when chin || lip:
+        return dark;
+      default:
+    }
+  }
   final bool hair = switch (look.hairStyle) {
     HairStyle.bald => false,
+    // Mohikan: yanlar kazınmış (ten), yalnızca tepede ince şerit.
+    HairStyle.mohawk => ny > 0.2 && ax < 0.22,
+    HairStyle.afro => ny > 0.15 || (nf < 0.1 && ny > -0.5) || (ax > 0.7 && ny > -0.2),
     HairStyle.short || HairStyle.buzz =>
       ny > 0.42 - 0.12 * ax || (nf < -0.2 && ny > -0.25) || (ax > 0.82 && ny > 0.15 && nf < 0.4),
     HairStyle.long => ny > 0.36 || (nf < 0.05 && ny > -0.8) || (ax > 0.7 && ny > -0.55 && nf < 0.5),
