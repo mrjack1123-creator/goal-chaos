@@ -635,7 +635,8 @@ class Renderer3D {
     if (t == 0) return;
     final depth = (mx - _cx) * _sin + (mz - _cz) * _cos - r * 0.5 - zBias;
     final group = _group >= 0 ? _group : ++_groupSeq;
-    _batches.add(_Batch(pos, col, uv, texture, t, depth, null, group, hull, crisp: meshTris != null));
+    _batches.add(_Batch(pos, col, uv, texture, t, depth, null, group, hull,
+        crisp: meshTris != null, zGroup: depth + zBias));
   }
 
   /// Tek parça, derili (iskelete bağlı) ağ: köşe konumu, normal ve rengi verilir.
@@ -686,7 +687,8 @@ class Renderer3D {
     for (final b in _batches) {
       (groups[b.group] ??= []).add(b);
     }
-    double depthOf(List<_Batch> g) => g.fold(0.0, (s, b) => s + b.z) / g.length;
+    // Grubun derinliği: parçalarının en yakın gerçek derinliği değil, ortalaması (zBias hariç).
+    double depthOf(List<_Batch> g) => g.fold(0.0, (s, b) => s + b.zGroup) / g.length;
     final order = groups.values.toList()..sort((a, b) => depthOf(b).compareTo(depthOf(a)));
 
     final total = pendingTriangles;
@@ -799,8 +801,12 @@ class _Batch {
 
   /// Palet dokusu: en yakın piksel (renk sınırları keskin).
   final bool crisp;
+
+  /// Karakterler arası sıralama için gerçek derinlik (zBias hariç: zBias yalnızca
+  /// bir karakterin kendi parçaları arasındaki sırayı değiştirir).
+  final double zGroup;
   _Batch(this.pos, this.col, this.uv, this.texture, this.count, this.z, this.ink, this.group, this.hull,
-      {this.crisp = false});
+      {this.crisp = false, required this.zGroup});
 }
 
 /// Ekranda iki daire ve aralarındaki şerit: kapsülün silüeti.

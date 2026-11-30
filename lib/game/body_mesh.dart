@@ -34,11 +34,21 @@ class BodyMesh {
       : outPos = Float64List(mesh.pos.length),
         outNrm = Float64List(mesh.pos.length);
 
-  static BodyMesh? _high, _low;
+  static BodyMesh? _high, _low, _far;
 
   /// Yakın karakterler (şutçu) için sık, uzaktakiler için seyrek ağ.
   static BodyMesh get high => _high ??= BodyMesh._build(0.021);
   static BodyMesh get low => _low ??= BodyMesh._build(0.034);
+
+  /// Uzaktaki (ekranda küçük: baraj, kaleci) karakterler için en seyrek ağ.
+  static BodyMesh get far => _far ??= BodyMesh._build(0.046);
+
+  /// Ağları yükleme sırasında hazırlar (ilk karede donma olmasın).
+  static void warmUp() {
+    _high ??= BodyMesh._build(0.021);
+    _low ??= BodyMesh._build(0.034);
+    _far ??= BodyMesh._build(0.046);
+  }
 
   /// Dinlenme duruşu: dik, kollar 25° açık, avuçlar içe.
   static List<Bone> restBones() => buildHuman(const HumanPose(

@@ -202,25 +202,45 @@ class FlightSim {
     var remaining = seconds;
     while (remaining > 1e-9) {
       final h = math.min(dt, remaining);
+      _lastSub = remaining - h <= 1e-9;
       _step(h);
       remaining -= h;
     }
   }
 
+  // Hız: baraj ve kaleci iskeleti yalnızca top yakınındayken (çarpışma için) ya da
+  // karenin son alt adımında (çizim için) yeniden kurulur. Aradaki süre birikir,
+  // böylece kemik hızları (çarpışmada itme) doğru kalır.
+  bool _lastSub = true;
+  double _wallDt = 0;
+
+  bool get _ballNearWall =>
+      kicked && (ball.pos.z - FreeKickSetup.wallDistance).abs() < 2.0;
+  bool get _ballNearKeeper => kicked && ball.pos.z > keeper.z - 3.0;
+
   void _step(double h) {
     time += h;
+    _wallDt += h;
+    final poseWall = _lastSub || _ballNearWall;
+    final poseKeeper = _lastSub || _ballNearKeeper;
     if (!kicked) {
-      keeper.idle(time, h);
-      _poseWall(h);
+      keeper.idle(time, h, pose: _lastSub);
+      if (poseWall) {
+        _poseWall(_wallDt);
+        _wallDt = 0;
+      }
       return;
     }
     final live = outcome == null;
     if (live) {
-      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0, wind: setup.wind);
+      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0, wind: setup.wind, pose: poseKeeper);
     } else {
-      keeper.settle(flightTime, h);
+      keeper.settle(flightTime, h, pose: poseKeeper);
     }
-    _poseWall(h);
+    if (poseWall) {
+      _poseWall(_wallDt);
+      _wallDt = 0;
+    }
 
     // Tutulan top kalecinin ellerinde kalır.
     if (caught) {

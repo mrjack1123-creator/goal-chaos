@@ -126,6 +126,35 @@ void main() {
     });
   });
 
+  group('Şutçu', () {
+    // Görsel yön hataları burada yakalanır: şutçu kaleye bakmalı, kaleye doğru vurmalı.
+    test('şutçu kaleye bakar ve kaleye doğru vurur', () {
+      final setup = FreeKickSetup.standard();
+      final cam = Camera.forSetup(setup, 390, 844);
+      final fwd = Vec3(cam.sinYaw, 0, cam.cosYaw);
+      final k = Kicker(
+          ball: Vec3(setup.ballX, 0, 0), right: Vec3(cam.cosYaw, 0, -cam.sinYaw), forward: fwd);
+      final b = k.body.bones;
+      final eye = b.firstWhere((x) => x.part == Part.eye).a;
+      expect((eye - b[2].a).normalized.dot(fwd), greaterThan(0.7), reason: 'yüz kaleye bakmalı');
+      expect((b[11].b - b[11].a).normalized.dot(fwd), greaterThan(0.8), reason: 'ayak ucu kaleye');
+      // Çizimin kullandığı yüz ekseni de gözlerle aynı yöne bakmalı.
+      expect(faceOf(b).dot((eye - b[2].a).normalized), greaterThan(0.7), reason: 'yüz ekseni');
+      expect(faceOf(b).dot(fwd), greaterThan(0.8), reason: 'yüz ekseni kaleye');
+      k.startRun();
+      Vec3? before;
+      var t = 0.0;
+      while (t < Kicker.runTime + 0.01) {
+        if (t > Kicker.runTime - 0.06 && before == null) before = k.body.bones[11].b;
+        if (k.advance(1 / 120, t)) break;
+        t += 1 / 120;
+      }
+      final swing = k.body.bones[11].b - before!;
+      expect(Vec3(swing.x, 0, swing.z).normalized.dot(fwd), greaterThan(0.5),
+          reason: 'vuran ayak kaleye doğru gitmeli');
+    });
+  });
+
   group('Uçuş ve sonuç', () {
     Outcome run(FreeKickSetup setup, Shot shot) {
       final sim = FlightSim(setup, shot)..advance(5);

@@ -102,16 +102,26 @@ class Keeper {
   }
 
   /// Bekleyiş: parmak ucunda hafifçe yaylanır.
-  void idle(double time, double dt) {
+  void idle(double time, double dt, {bool pose = true}) {
     if (diving) return;
     final bob = 0.025 * (math.sin(time * 7) + 1);
     _pelvis = Vec3(homeX, standPelvis - 0.06 + bob, z);
     _crouch = 0.35;
-    _pose(time, dt);
+    _maybePose(time, dt, pose);
+  }
+
+  // İskelet her alt adımda değil, gerektiğinde kurulur; aradaki süre birikir.
+  double _poseAcc = 0;
+  void _maybePose(double time, double dt, bool pose) {
+    _poseAcc += dt;
+    if (!pose) return;
+    _pose(time, _poseAcc);
+    _poseAcc = 0;
   }
 
   /// Uçuş sırasında bir adım. [ball] canlı top; [wind] rüzgâr (tahmin için).
-  void step(double time, double dt, BallState ball, {required bool ballLive, Vec3 wind = Vec3.zero}) {
+  void step(double time, double dt, BallState ball,
+      {required bool ballLive, Vec3 wind = Vec3.zero, bool pose = true}) {
     if (time >= skill.reaction && ballLive && !holding) {
       // İlk plan tepki süresinde; sonra topun yolunun %40 ve %70'inde düzeltme.
       final progress = ball.pos.z / z;
@@ -144,16 +154,16 @@ class Keeper {
       aim = _lead(ball);
     }
     _moveHands(aim, dt);
-    _pose(time, dt);
+    _maybePose(time, dt, pose);
   }
 
   /// Top öldükten sonra: dalıştan yere iner; tuttuysa top göğsünde kalır.
-  void settle(double time, double dt) {
+  void settle(double time, double dt, {bool pose = true}) {
     if (_falling || diving) _fall(dt);
     if (holding) {
       _moveHands(_pelvis + Vec3(math.sin(_roll) * 0.45, math.cos(_roll) * 0.45, -0.22), dt);
     }
-    _pose(time, dt);
+    _maybePose(time, dt, pose);
   }
 
   void _fall(double dt) {

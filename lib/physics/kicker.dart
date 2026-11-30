@@ -61,9 +61,9 @@ class Kicker {
     state = happy ? KickerState.celebrate : KickerState.despair;
   }
 
-  // Yön: kaleye bakar (yerel −z yüz yönü dünyada [forward] olsun).
-  // Yüz (yerel −z) topa, yani kameraya dönük: vuruş öncesi kamera hep yüzü görür.
-  double get _yaw => math.atan2(-forward.x, forward.z);
+  // Yön: kaleye bakar. İskelette yüz yerel −z'dir; dönüş sonrası dünyadaki yüz yönü
+  // (sin yaw, 0, −cos yaw) olur, bunu [forward]'a eşitleyen açı budur.
+  double get _yaw => math.atan2(forward.x, -forward.z);
 
   Vec3 _at(double side, double fwd) => ball + right * side + forward * fwd;
 

@@ -55,106 +55,112 @@ class Look {
 enum HairStyle { short, buzz, long, bald, curly }
 
 /// İnsanı çizer. Vücut tek parça, dikişsiz bir ağdır (bkz. [BodyMesh]): gövde,
-/// omuzlar, boyun, kollar ve bacaklar yumuşakça kaynaşmış tek yüzey; iskelete
+/// omuzlar, boyun, kollar, eller ve bacaklar yumuşakça kaynaşmış tek yüzey; iskelete
 /// bağlı deri her karede kemiklerle bükülür. Baş, saç ve yüz ayrıntıları ayrı
-/// parçalardır ve vücudun üstüne çizilir.
+/// parçalardır. **Hepsi karakterin kendi yönüne bağlıdır** (dünya eksenlerine değil):
+/// karakter hangi yöne dönerse yüzü, saçı ve elleri de onunla döner.
 void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
-  final kit = look.kit, trim = kit.trim, skin = look.skin;
+  final skin = look.skin;
   r.beginGroup();
+
+  // Karakterin kendi eksenleri: yukarı (gövde), yan (kalça), ön (yüzün baktığı yön).
+  final up = (bones[0].b - bones[0].a).normalized;
+  final side = (bones[16].b - bones[16].a).normalized;
+  final face = faceOf(bones);
 
   // Yakındaki karakter (şutçu) sık ağla, uzaktakiler seyrek ağla.
   final pelvis = bones[16].a.lerp(bones[16].b, 0.5);
-  final near = r.cam.pixelsPerMeter(pelvis) > 140;
-  final bm = near ? BodyMesh.high : BodyMesh.low;
+  // Ekrandaki boyuta göre ayrıntı: yakın (şutçu) sık, orta seyrek, uzak (baraj, kaleci) en seyrek.
+  final ppm = r.cam.pixelsPerMeter(pelvis);
+  final bm = ppm > 140 ? BodyMesh.high : (ppm > 100 ? BodyMesh.low : BodyMesh.far);
   bm.skin(bones);
+  r.mesh(bm.outPos, bm.outNrm, _noColors(bm), bm.mesh.tris,
+      gloss: 0.16, palette: _palette(look), uv: _uvFor(bm));
 
-  // Renkler palet dokusundan okunur: kol, gövde, bacak sütunları (renk sınırları piksel keskinliğinde).
-  final n = bm.mesh.vertexCount;
-  final uv = _uvFor(bm);
-  final palette = _palette(look);
-  final cols = Int32List(n);
-  final shirt = kit.shirt.toARGB32(), shorts = kit.shorts.toARGB32(), tr = trim.toARGB32();
-  final sk = skin.toARGB32(), socks = kit.socks.toARGB32(), boots = look.boots.toARGB32();
-  const white = 0xFFF4F4F4, glove = 0xFFFF7A1A;
-  for (var v = 0; v < n; v++) {
-    final t = bm.along[v], y = bm.restY[v];
-    cols[v] = switch (bm.region[v]) {
-      // Gövde: forma/şort sınırı düz bir çizgi (dinlenme yüksekliğine göre); yaka boynun dibinde.
-      0 || 15 || 16 => y > 0.1 ? shirt : shorts,
-      1 || 2 => y > 0.53 ? sk : (y > 0.5 ? tr : shirt),
-      3 || 6 => look.keeper ? shirt : (t < 0.5 ? shirt : (t < 0.57 ? tr : sk)),
-      4 || 7 => look.keeper ? (t > 0.86 ? white : shirt) : sk,
-      5 || 8 => look.keeper ? glove : sk,
-      9 || 12 => t < 0.44 ? shorts : (t < 0.48 ? tr : sk),
-      10 || 13 => t < 0.07 ? sk : (t < 0.13 ? tr : (t < 0.93 ? socks : boots)),
-      11 || 14 => boots,
-      _ => shirt,
-    };
-  }
-  r.mesh(bm.outPos, bm.outNrm, cols, bm.mesh.tris, gloss: 0.16, palette: palette, uv: uv);
-
-  // Eller: avuç (ağın içinde) + parmaklar ve başparmak. Kaleci eldiveni büyük ve iki renkli.
-  for (final (fa, hd) in const [(4, 5), (7, 8)]) {
-    final a2 = (bones[fa].b - bones[fa].a).normalized;
-    final hp = bones[hd].a;
-    _fingers(r, hp, a2, look.keeper ? const Color(0xFFFF7A1A) : skin,
-        keeper: look.keeper, side: fa == 4 ? -1 : 1);
+  // Kaleci eldivenleri: ön kol yönünde büyük, avucu beyaz (karakterin yönüne bağlı).
+  if (look.keeper) {
+    for (final (fa, hd) in const [(4, 5), (7, 8)]) {
+      final a2 = (bones[fa].b - bones[fa].a).normalized;
+      final hp = bones[hd].a;
+      r.capsule(hp - a2 * 0.01, hp + a2 * 0.07, 0.06, (n, p) => n.dot(face) > 0.25 || n.dot(a2) > 0.4
+          ? const Color(0xFFF4F4F4)
+          : const Color(0xFFFF7A1A),
+          rb: 0.055, gloss: 0.25, zBias: 0.1);
+    }
   }
 
-  // ---- Baş ve yüz ---- (vücudun üstüne). Her yüz özelliği ayrı kontrol edilir:
-  // baş merkezinden özelliğe giden yön kameraya bakıyorsa çizilir; arkadaki göz gizlenir.
+  // ---- Baş ve yüz ----
+  // Yüz parçaları yalnızca kameraya dönükse çizilir (arkadaki göz kafanın üstünden görünmez).
+  // Çizim sırası grubun içinde: gövde → baş → saç → yüz parçaları.
+  final headC = bones[2].a;
+  final toCam = r.cam.pos - headC;
   for (final b in bones) {
-    final hc = bones[2].a;
-    if (_isFeature(b) && (b.a - hc).dot(r.cam.pos - hc) <= 0) continue;
+    if (_isFeature(b) && (b.a - headC).dot(toCam) <= 0) continue;
     switch (b.part) {
       case Part.head:
         final ab = b.b - b.a;
-        final upH = ab.lengthSquared < 1e-9 ? const Vec3(0, 1, 0) : ab.normalized;
-        r.capsule(b.a, b.b, b.r, (n, p) => _headColor(n, upH, look), flat: b.flat, gloss: 0.28, zBias: 0.5);
+        final upH = ab.lengthSquared < 1e-9 ? up : ab.normalized;
+        r.capsule(b.a, b.b, b.r, (n, p) => _headColor(n, upH, face, look),
+            flat: b.flat, gloss: 0.28, zBias: 0.2);
       case Part.hair:
+        // Tek saç sistemi: başın üstünde ve arkasında duran saç hacmi (iskelette yerel
+        // konumlu, karakterle döner). Kel ve kazınmışta yok.
         if (look.hairStyle == HairStyle.bald || look.hairStyle == HairStyle.buzz) continue;
-        // Saç: katmanlı kafa kabuğu (üst), arkada uzun tutam ve kıvrım noktaları.
-        _hairCap(r, b, look);
+        final rr = b.r * (look.hairStyle == HairStyle.curly ? 1.08 : 1.0);
+        r.capsule(b.a, b.a, rr, null, color: look.hair, gloss: 0.3, zBias: 0.25);
+        if (look.hairStyle == HairStyle.long) {
+          // Uzun saç: arkaya ve iki yana düşen tutamlar.
+          for (final s in const [-1.0, 1.0]) {
+            final top = b.a + side * (s * rr * 0.6) - face * (rr * 0.35);
+            r.capsule(top, top - up * 0.16 - face * 0.02, rr * 0.42, null,
+                color: look.hair, rb: rr * 0.3, gloss: 0.3, zBias: 0.25);
+          }
+        }
+        if (look.hairStyle == HairStyle.curly) {
+          // Kıvırcık: yalnızca arka ve üst yarıda küçük tutamlar.
+          for (var i = 0; i < 6; i++) {
+            final a = i * math.pi / 5;
+            final d = side * (math.cos(a) * rr * 0.75) - face * (math.sin(a) * rr * 0.5) + up * (rr * 0.55);
+            r.capsule(b.a + d, b.a + d, rr * 0.32, null, color: look.hair, gloss: 0.2, zBias: 0.26);
+          }
+        }
       case Part.eye:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false, zBias: 4);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false, zBias: 0.3);
       case Part.pupil:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false, zBias: 4.2);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false, zBias: 0.32);
       case Part.brow:
-        r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false, zBias: 4);
+        r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false, zBias: 0.3);
       case Part.mouth:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A1416), gloss: 0.3, ink: false, zBias: 4);
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A1416), gloss: 0.3, ink: false, zBias: 0.3);
       case Part.neck when b.cosmetic:
-        // Burun ve kulaklar: kulak tenle aynı, hafif koyu iç kıvrım.
-        r.capsule(b.a, b.b, b.r, null, color: skin, rb: b.rb, gloss: 0.24, ink: false, zBias: 0.5);
-        r.capsule(b.a, b.b, b.r * 0.55, null, color: shade(skin, -0.25), rb: b.rb * 0.55,
-            gloss: 0.2, ink: false, zBias: 0.4);
+        // Burun ve kulaklar.
+        r.capsule(b.a, b.b, b.r, null, color: skin, rb: b.rb, gloss: 0.24, ink: false, zBias: 0.28);
       default:
     }
   }
   r.endGroup();
 }
 
-/// Baş: yüz kameraya (−z) bakar. Normal başın kendi eksenine çevrilir,
-/// böylece kaleci yana uçarken de saç başın üstünde kalır.
-Color _headColor(Vec3 n, Vec3 up, Look look) {
-  final side = Vec3(up.y, -up.x, 0);
-  final ny = n.dot(up), nx = n.dot(side), nz = n.z;
-  final ax = nx.abs();
-  // Yüz ayrıntıları (önde).
-  if (nz < -0.7) {
-    if (ny < -0.3 && ny > -0.38 && ax < 0.2) return shade(look.skin, -0.32); // ağız
-  }
+/// Baş derisi: saç çizgisi ve yüz, karakterin kendi eksenlerine göre ([up] başın
+/// yukarısı, [face] yüzün baktığı yön) boyanır; karakter dönünce yüz de döner.
+Color _headColor(Vec3 n, Vec3 up, Vec3 face, Look look) {
+  final side = up.cross(face).normalized;
+  final ny = n.dot(up), ax = n.dot(side).abs();
+  final nf = n.dot(face); // + yüz tarafı, − ense
   final bool hair = switch (look.hairStyle) {
     HairStyle.bald => false,
     HairStyle.short || HairStyle.buzz =>
-      ny > 0.42 - 0.12 * ax || (nz > 0.2 && ny > -0.25) || (ax > 0.82 && ny > 0.15 && nz > -0.4),
-    HairStyle.long => ny > 0.36 || (nz > -0.05 && ny > -0.8) || (ax > 0.7 && ny > -0.55 && nz > -0.5),
-    HairStyle.curly => ny > 0.3 - 0.1 * ax || (nz > 0.1 && ny > -0.3) || (ax > 0.75 && ny > 0.05),
+      ny > 0.42 - 0.12 * ax || (nf < -0.2 && ny > -0.25) || (ax > 0.82 && ny > 0.15 && nf < 0.4),
+    HairStyle.long => ny > 0.36 || (nf < 0.05 && ny > -0.8) || (ax > 0.7 && ny > -0.55 && nf < 0.5),
+    HairStyle.curly => ny > 0.3 - 0.1 * ax || (nf < -0.1 && ny > -0.3) || (ax > 0.75 && ny > 0.05),
   };
   if (!hair) return look.skin;
   if (look.hairStyle == HairStyle.buzz) return Color.lerp(look.hair, look.skin, 0.45)!;
   return look.hair;
 }
+
+final Map<BodyMesh, Int32List> _noColorCache = {};
+Int32List _noColors(BodyMesh bm) => _noColorCache.putIfAbsent(bm, () => Int32List(bm.mesh.vertexCount));
 
 /// Zürafa postu dokusu: krem çizgilerle ayrılmış kahverengi lekeler.
 /// Dikişsiz döşenir (kenarlar birbirine uyar); açılışta bir kez üretilir.
@@ -535,65 +541,6 @@ Image _palette(Look look) {
   });
 }
 
-/// Avuç ve parmaklar: bileğin ucundan dört parmak (işaret, orta, yüzük, serçe) ve
-/// yanda başparmak. Kaleci için her parmak eldivenin içinde kalın bir kılıf gibi.
-/// [dir] avuç yönü (bilekten el ucuna), [side] −1 sol, +1 sağ el.
-void _fingers(Renderer3D r, Vec3 wrist, Vec3 dir, Color skin,
-    {required bool keeper, required double side}) {
-  final d = dir.normalized;
-  // Avucun yan ekseni ve yüzey ekseni.
-  final up = (d.y.abs() > 0.9) ? const Vec3(1, 0, 0) : const Vec3(0, 1, 0);
-  final yAx = d.cross(up).normalized;
-  final zAx = d.cross(yAx).normalized;
-  final palm = wrist + d * 0.04;
-  final ca = keeper ? const Color(0xFFF4F4F4) : skin;
-  r.capsule(wrist, palm, 0.05, null, color: keeper ? const Color(0xFFFF7A1A) : skin, rb: 0.058, gloss: 0.22);
-  // Dört parmak: yandan başlayıp uzanır (serçe en dış, orta en uzun).
-  const offsets = [0.024, 0.008, -0.009, -0.024];
-  const lens = [0.068, 0.088, 0.084, 0.064];
-  for (var i = 0; i < 4; i++) {
-    final base = palm + yAx * offsets[i] * side;
-    final tipP = base + d * lens[i];
-    r.capsule(base, tipP, 0.017, null, color: ca, rb: 0.014, gloss: 0.22);
-  }
-  // Başparmak: avucun yanından ve hafif öne.
-  final thumbBase = palm - yAx * 0.028 * side + zAx * 0.01;
-  final thumbTip = thumbBase - yAx * 0.03 * side + d * 0.04;
-  r.capsule(thumbBase, thumbTip, 0.018, null, color: ca, rb: 0.015, gloss: 0.22);
-}
-
-/// Saç: kafanın üstünü saran kabuk, kenarları dağınık tutamlarla, karakter başına farklı.
-void _hairCap(Renderer3D r, Bone head, Look look) {
-  // Saç yüzün arkasında: kabuk geriye kayık (+z arka), alın açık.
-  final c = head.a + const Vec3(0, 0.02, 0.035);
-  final rad = head.r * 1.02;
-  final hair = look.hair;
-  // Üst kabuk: kafanın yukarı yarısını saran, hafif büyük küre (yüz yerine iki ayrı çizgi kalır).
-  r.sphere(c + const Vec3(0, 0.012, -0.008), rad, (n, p) {
-    // Alın hizası: yüze bakan yüzde saç ön çizgisi (yüzü kapatmaz).
-    // Yüz tarafı (önde ve alt) tenle kalır: gözler, kaşlar ve ağız görünür.
-    final front = n.z < -0.05 || (n.z < 0.2 && n.y < -0.1);
-    return front ? look.skin : hair;
-  }, color: null, gloss: 0.3, segments: 16);
-  if (look.hairStyle == HairStyle.long) {
-    // Uzun saç: arkaya düşen iki tutam.
-    for (final s in const [-1.0, 1.0]) {
-      r.capsule(c + Vec3(s * rad * 0.7, 0.0, rad * 0.4), c + Vec3(s * rad * 0.8, -0.2, rad * 0.5),
-          rad * 0.5, null, color: hair, rb: rad * 0.35, gloss: 0.3);
-    }
-  }
-  if (look.hairStyle == HairStyle.curly) {
-    // Kıvırcık: birkaç küçük top tutam.
-    // Tutamlar yalnızca arka yarıda (+z): öne taşmasın.
-    for (var i = 0; i < 6; i++) {
-      final a = i * math.pi / 3;
-      final z = math.sin(a) * rad * 0.8;
-      if (z < 0) continue;
-      r.sphere(c + Vec3(math.cos(a) * rad * 0.8, rad * 0.75, z), rad * 0.3,
-          null, color: hair, gloss: 0.2, segments: 8);
-    }
-  }
-}
 
 /// Yüz özelliği mi (göz, göz bebeği, kaş, ağız, burun/kulak)?
 bool _isFeature(Bone b) =>

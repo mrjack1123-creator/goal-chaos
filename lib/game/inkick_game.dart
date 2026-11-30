@@ -19,6 +19,7 @@ import '../render3d/renderer.dart';
 import 'hype_banner.dart';
 import 'kits.dart';
 import 'projector.dart';
+import 'body_mesh.dart';
 import 'scene3d.dart';
 import 'scoring.dart';
 import 'sketch.dart';
@@ -135,6 +136,7 @@ class InkickGame extends FlameGame {
     await _loadProgress();
     await Sound.load();
     giraffeHide = await makeGiraffeTexture();
+    BodyMesh.warmUp();
     add(StadiumBackdrop());
     add(PitchView());
     add(celebration = Celebration());
@@ -202,6 +204,9 @@ class InkickGame extends FlameGame {
 
   @override
   void update(double dt) {
+    // Duraklatma: menü atış sırasında açıldıysa her şey durur (top, oyuncular, efektler).
+    // Nişan alırken açılan menüde sahne arkada yaşamaya devam eder.
+    if (menuOpen && phase != Phase.aiming) return;
     super.update(dt);
     clock += dt;
     Sound.crowd(crowdEnergy);
@@ -433,11 +438,14 @@ class PitchView extends PositionComponent
 
   // ---------- Çizim ----------
 
+  /// Kalıcı çizici: tamponları bir kez büyür, her karede yeniden ayrılmaz (takılma olmasın).
+  Renderer3D? _r3;
+
   @override
   void render(Canvas canvas) {
     final pr = Projector(cam);
     final w = game.pitch;
-    final r3 = Renderer3D(cam);
+    final r3 = (_r3 != null && identical(_r3!.cam, cam)) ? _r3! : (_r3 = Renderer3D(cam));
 
     // 1) Güneşin yere düşürdüğü gölgeler (hepsi tek yolda: üst üste binince koyulaşmaz).
     // Hepsi aynı yönde dolanan çokgenler: tek yolda birleşir, tek bulanıklıkla çizilir.
@@ -499,11 +507,8 @@ class PitchView extends PositionComponent
       canvas.restore();
       return;
     }
-    final dpr = PlatformDispatcher.instance.views.isEmpty
-        ? 1.0
-        : PlatformDispatcher.instance.views.first.devicePixelRatio;
-    // Tam sayı kat: küçültmede örnekler hizalanır, kareler arasında kıpırtı (titreme) olmaz.
-    final k = (2 * dpr).ceil().clamp(2, 3).toDouble();
+    // Sabit 2 kat (tam sayı: küçültmede örnekler hizalanır, kıpırtı olmaz; 3 kat tarayıcıda çok pahalı).
+    const k = 2.0;
     final w = (game.size.x * k).ceil(), h = (game.size.y * k).ceil();
     final rec = PictureRecorder();
     final c = Canvas(rec)..scale(k);

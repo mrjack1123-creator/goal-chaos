@@ -410,3 +410,8 @@ List<Bone> mouthBones(Vec3 Function(double, double, [double]) w, double ht, doub
   }
   return [Bone(w(ht - 0.022, 0.656, -0.102), w(ht + 0.022, 0.656, -0.102), 0.005 * k, Part.mouth, cosmetic: true)];
 }
+
+/// Bir insan iskeletinin yüzünün baktığı yön (karakterin kendi ekseni).
+/// Gövde yukarısı × kalça yanı: iskelette yerel −z, yani yüz tarafı.
+Vec3 faceOf(List<Bone> bones) =>
+    (bones[0].b - bones[0].a).normalized.cross((bones[16].b - bones[16].a).normalized).normalized;
