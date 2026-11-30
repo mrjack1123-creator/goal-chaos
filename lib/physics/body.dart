@@ -17,6 +17,14 @@ enum Part {
   // Zürafa
   hide,
   horn,
+  snout,
+  hair,
+  eye,
+  pupil,
+  brow,
+  tongue,
+  mane,
+  hoof,
 }
 
 /// Kemik: iki uç noktası ve yarıçapı olan bir kapsül (a == b ise küre).
@@ -226,6 +234,16 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
     Bone(w(ht, 0.705, -0.1), w(ht, 0.69, -0.112), 0.02 * k, Part.neck, rb: 0.016 * k, cosmetic: true),
     Bone(w(ht - 0.104, 0.71), w(ht - 0.104, 0.71), 0.027 * k, Part.neck, cosmetic: true),
     Bone(w(ht + 0.104, 0.71), w(ht + 0.104, 0.71), 0.027 * k, Part.neck, cosmetic: true),
+    // Saç hacmi (başın üstünden ve arkasından taşar), gözler, göz bebekleri, kaşlar.
+    Bone(w(ht, 0.748, 0.022), w(ht, 0.748, 0.022), 0.104 * k, Part.hair, cosmetic: true),
+    for (final e in const [-1.0, 1.0]) ...[
+      Bone(w(ht + e * 0.042, 0.716, -0.094), w(ht + e * 0.042, 0.716, -0.094), 0.024 * k, Part.eye,
+          cosmetic: true),
+      Bone(w(ht + e * 0.04, 0.713, -0.112), w(ht + e * 0.04, 0.713, -0.112), 0.012 * k, Part.pupil,
+          cosmetic: true),
+      Bone(w(ht + e * 0.07, 0.748, -0.098), w(ht + e * 0.02, 0.752, -0.106), 0.008 * k, Part.brow,
+          cosmetic: true),
+    ],
   ];
   return liftAboveGround(bones);
 }
@@ -241,25 +259,65 @@ List<Bone> liftAboveGround(List<Bone> bones) {
   return [for (final b in bones) b.shifted(up)];
 }
 
-/// Boss zürafa: dört bacak, gövde, uzun boyun, baş, boynuzcuklar.
-/// [sway] boynun yana salınımı (m), [droop] gol yiyince boynun düşmesi (0..1).
+/// Boss troll zürafa. Barajda yan durur (gövdesi x boyunca), başını topa çevirir.
+/// [dir] boynun hangi yanda olduğu (+1 sağ, −1 sol), [sway] boyun salınımı (m),
+/// [droop] gol yiyince boynun düşmesi (0..1), [hop] sevinç zıplaması (m).
 List<Bone> buildGiraffe(Vec3 feet,
     {double sway = 0, double droop = 0, double hop = 0, double dir = 1}) {
-  // Zürafa barajda yan durur (gövdesi x boyunca), başını topa çevirir.
   final x = feet.x, z = feet.z, y0 = hop;
-  final neckBase = Vec3(x + 0.42 * dir, y0 + 1.85, z);
-  final headUp = 2.95 - droop * 0.55;
-  final head = Vec3(x + (0.55 + sway) * dir, y0 + headUp, z - 0.12 - droop * 0.2);
-  return [
-    for (final (dx, dz) in const [(-0.42, -0.14), (-0.42, 0.14), (0.4, -0.14), (0.4, 0.14)])
-      Bone(Vec3(x + dx * dir, y0 + 0.05, z + dz), Vec3(x + dx * 0.92 * dir, y0 + 1.42, z + dz * 0.8), 0.055,
-          Part.hide),
-    Bone(Vec3(x - 0.42 * dir, y0 + 1.58, z), Vec3(x + 0.38 * dir, y0 + 1.72, z), 0.29, Part.torso),
-    Bone(Vec3(x - 0.62 * dir, y0 + 1.62, z), Vec3(x - 0.78 * dir, y0 + 1.1, z), 0.03, Part.hide), // kuyruk
-    Bone(neckBase, head - const Vec3(0, 0.12, 0), 0.1, Part.hide),
-    Bone(head, head, 0.15, Part.head),
-    Bone(head, head + const Vec3(0, -0.1, -0.2), 0.085, Part.head),
-    Bone(head + const Vec3(-0.06, 0.12, 0), head + const Vec3(-0.08, 0.26, 0), 0.025, Part.horn),
-    Bone(head + const Vec3(0.06, 0.12, 0), head + const Vec3(0.08, 0.26, 0), 0.025, Part.horn),
+  Vec3 at(double dx, double y, [double dz = 0]) => Vec3(x + dx * dir, y0 + y, z + dz);
+
+  final chest = at(0.34, 1.74), rump = at(-0.44, 1.62);
+  final neckBase = at(0.46, 1.9);
+  final headUp = 3.0 - droop * 0.6;
+  final head = Vec3(x + (0.6 + sway) * dir, y0 + headUp, z - 0.1 - droop * 0.25);
+  // Çizgi film oranı: baş gerçeğinden 1,4 kat büyük (troll ifadesi okunsun).
+  const hs = 1.4;
+  Vec3 hd(double dx, double dy, double dz) => head + Vec3(dx, dy, dz) * hs;
+  final snoutTip = hd(0.02 * dir, -0.12 - droop * 0.05, -0.26);
+  final bones = <Bone>[
+    // Bacaklar: uyluk + incik (diz hafif bükük), koyu toynak.
+    for (final (dx, dz) in const [(0.32, -0.15), (0.32, 0.15), (-0.42, -0.15), (-0.42, 0.15)]) ...[
+      Bone(at(dx, 1.5, dz), at(dx * 1.02, 0.78, dz * 1.1), 0.075, Part.hide, rb: 0.058),
+      Bone(at(dx * 1.02, 0.78, dz * 1.1), at(dx, 0.09, dz), 0.058, Part.hide, rb: 0.045),
+      Bone(at(dx, 0.07, dz - 0.02), at(dx, 0.05, dz - 0.07), 0.055, Part.hoof),
+    ],
+    // Gövde: göğüs önde ve yukarıda, sağrı arkada.
+    Bone(rump, chest, 0.27, Part.torso, rb: 0.31, flat: 0.95),
+    // Boyun: dipte kalın, başa doğru incelir.
+    Bone(neckBase, head - const Vec3(0, 0.1, 0), 0.15, Part.hide, rb: 0.085),
+    // Kafatası ve uzun burun.
+    Bone(hd(-0.03 * dir, 0.02, 0.06), hd(0.01 * dir, -0.02, -0.08), 0.182, Part.hide),
+    Bone(hd(0.01 * dir, -0.04, -0.1), snoutTip, 0.133, Part.snout, rb: 0.112),
+    // Kuyruk ve püskülü.
+    Bone(at(-0.68, 1.66), at(-0.8, 1.15), 0.025, Part.hide),
+    Bone(at(-0.8, 1.15), at(-0.82, 1.02), 0.05, Part.mane, cosmetic: true),
+    // Yele: boynun arkasında koyu şerit.
+    Bone(neckBase + const Vec3(0, 0.05, 0.12), hd(-0.05 * dir, -0.05, 0.1), 0.063, Part.mane,
+        rb: 0.042, cosmetic: true),
+    // Boynuzcuklar (topuzlu).
+    for (final s in const [-1.0, 1.0]) ...[
+      Bone(hd(s * 0.06, 0.1, 0.03), hd(s * 0.08, 0.27, 0.05), 0.036, Part.hide),
+      Bone(hd(s * 0.08, 0.28, 0.05), hd(s * 0.08, 0.28, 0.05), 0.059, Part.mane,
+          cosmetic: true),
+      // Kulaklar: yana açık.
+      Bone(hd(s * 0.12, 0.06, 0.05), hd(s * 0.25, 0.1, 0.07), 0.056, Part.hide,
+          rb: 0.035, cosmetic: true),
+      // Kocaman troll gözleri ve göz bebekleri (topa bakar: aşağı ve öne).
+      Bone(hd(s * 0.075, 0.03, -0.1), hd(s * 0.075, 0.03, -0.1), 0.077, Part.eye,
+          cosmetic: true),
+      Bone(hd(s * 0.07, 0.01, -0.152), hd(s * 0.07, 0.01, -0.152), 0.034, Part.pupil,
+          cosmetic: true),
+    ],
+    // Alaycı kaş: biri kalkık.
+    Bone(hd(-0.12, 0.1, -0.12), hd(-0.03, 0.12, -0.13), 0.022, Part.brow,
+        cosmetic: true),
+    Bone(hd(0.03, 0.15, -0.12), hd(0.12, 0.2, -0.11), 0.022, Part.brow,
+        cosmetic: true),
+    // Dışarı sarkan dil (gol yiyince içeri).
+    if (droop < 0.5)
+      Bone(snoutTip + Vec3(0.02 * dir, -0.05, -0.02), snoutTip + Vec3(0.06 * dir, -0.17, -0.04), 0.03,
+          Part.tongue, rb: 0.035, cosmetic: true),
   ];
+  return bones;
 }

@@ -267,7 +267,7 @@ class PitchView extends PositionComponent
     }
     r3.addShadow(shadow, w.ball.pos, w.ball.pos, BallPhysics.radius);
     canvas.drawPath(shadow, Paint()
-      ..color = const Color(0x5C0B2A0B)
+      ..color = const Color(0x66281046)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6));
 
     // 2) File ve iz.
@@ -288,8 +288,25 @@ class PitchView extends PositionComponent
     drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle, fire: fire);
     r3.flush(canvas);
     if (fire) _drawFireGlow(canvas, pr, w.ball.pos);
+    _drawVignette(canvas);
 
     _drawStroke(canvas);
+  }
+
+  /// Ekran kenarlarında hafif mor kararma: gözü ortaya çeker.
+  void _drawVignette(Canvas c) {
+    final s = game.size;
+    final rect = Rect.fromLTWH(0, 0, s.x, s.y);
+    c.drawRect(
+      rect,
+      Paint()
+        ..shader = Gradient.radial(
+          Offset(s.x / 2, s.y * 0.48),
+          s.y * 0.75,
+          [const Color(0x00000000), const Color(0x00000000), const Color(0x8A1A0830)],
+          const [0, 0.55, 1],
+        ),
+    );
   }
 
   /// Adrenalin: topun etrafında alev gibi parıltı.

@@ -52,6 +52,24 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
   final kit = look.kit, trim = kit.trim;
   var mainTorso = true;
   for (final b in bones) {
+    // Yüz ve saç ayrıntıları.
+    switch (b.part) {
+      case Part.hair:
+        if (look.hairStyle == HairStyle.bald || look.hairStyle == HairStyle.buzz) continue;
+        r.capsule(b.a, b.b, b.r * (look.hairStyle == HairStyle.curly ? 1.1 : 1), null,
+            color: look.hair, gloss: 0.35);
+        continue;
+      case Part.eye:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.6, ink: false);
+        continue;
+      case Part.pupil:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF1A1220), gloss: 1, ink: false);
+        continue;
+      case Part.brow:
+        r.capsule(b.a, b.b, b.r, null, color: shade(look.hair, -0.25), ink: false);
+        continue;
+      default:
+    }
     final ab = b.b - b.a;
     final l2 = ab.lengthSquared;
     double along(Vec3 p) => l2 < 1e-9 ? 0 : ((p - b.a).dot(ab) / l2).clamp(0.0, 1.0);
@@ -132,7 +150,7 @@ void drawHuman(Renderer3D r, List<Bone> bones, Look look) {
         color = kit.shirt;
     }
     r.capsule(b.a, b.b, b.r, albedo,
-        color: color, rb: b.rb, flat: b.flat, gloss: gloss, bands: bands);
+        color: color, rb: b.rb, flat: b.flat, gloss: gloss, bands: bands, ink: !b.cosmetic);
   }
 }
 
@@ -144,8 +162,6 @@ Color _headColor(Vec3 n, Vec3 up, Look look) {
   final ax = nx.abs();
   // Yüz ayrıntıları (önde).
   if (nz < -0.7) {
-    if (ny > 0.05 && ny < 0.2 && ax > 0.2 && ax < 0.42) return const Color(0xFF1A1410); // gözler
-    if (ny > 0.25 && ny < 0.33 && ax > 0.16 && ax < 0.46) return shade(look.hair, -0.2); // kaşlar
     if (ny < -0.3 && ny > -0.38 && ax < 0.2) return shade(look.skin, -0.32); // ağız
   }
   final bool hair = switch (look.hairStyle) {
@@ -160,35 +176,59 @@ Color _headColor(Vec3 n, Vec3 up, Look look) {
   return look.hair;
 }
 
-/// Boss zürafa: benekli post, takım forması gövdede, koyu boynuzcuklar.
+/// Boss troll zürafa: gerçek zürafa gibi krem çizgilerle ayrılmış kahverengi
+/// lekeler, gövdede takım renginde kuşak, kocaman çizgi film gözleri.
 void drawGiraffe(Renderer3D r, List<Bone> bones, Kit kit) {
-  const hide = Color(0xFFF2B33D), spot = Color(0xFF8E4F18);
-  Color spotted(Vec3 n, Vec3 p) {
-    final v = math.sin(p.x * 11 + p.y * 3) * math.sin(p.y * 9 - p.z * 6) +
-        0.4 * math.sin(p.z * 13 + p.x * 4);
-    return v > 0.3 ? spot : hide;
+  const cream = Color(0xFFF6DFA4), patch = Color(0xFFC9762A), patchDark = Color(0xFF9C5419);
+  Color reticulated(Vec3 n, Vec3 p) {
+    // Hücresel desen: en yakın iki "leke merkezi" arasındaki fark küçükse krem çizgi.
+    const cell = 0.22;
+    final gx = (p.x / cell).floor(), gy = (p.y / cell).floor(), gz = (p.z / cell).floor();
+    var d1 = 9.0, d2 = 9.0, id = 0;
+    for (var i = -1; i <= 1; i++) {
+      for (var j = -1; j <= 1; j++) {
+        for (var k = -1; k <= 1; k++) {
+          final cx = gx + i, cy = gy + j, cz = gz + k;
+          final h = (cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791);
+          final fx = (cx + ((h & 255) / 255)) * cell;
+          final fy = (cy + (((h >> 8) & 255) / 255)) * cell;
+          final fz = (cz + (((h >> 16) & 255) / 255)) * cell;
+          final d = (p.x - fx) * (p.x - fx) + (p.y - fy) * (p.y - fy) + (p.z - fz) * (p.z - fz);
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
+            id = h;
+          } else if (d < d2) {
+            d2 = d;
+          }
+        }
+      }
+    }
+    if (math.sqrt(d2) - math.sqrt(d1) < 0.04) return cream;
+    return id.isEven ? patch : patchDark;
   }
 
   for (final b in bones) {
     switch (b.part) {
       case Part.torso:
-        // Gövdede takım formasından bir kuşak, gerisi benekli post.
+        // Gövdenin ortasında takım formasından bir kuşak.
         final mid = b.a.lerp(b.b, 0.5);
-        r.capsule(b.a, b.b, b.r, (n, p) => (p.x - mid.x).abs() < 0.2 ? kit.shirt : spotted(n, p),
-            gloss: 0.15, bands: 8);
-      case Part.horn:
-        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF3A2414));
-      case Part.head:
-        r.capsule(b.a, b.b, b.r, (n, p) {
-          // Troll yüz: büyük gözler, burnun ucu koyu.
-          if (n.z < -0.75 && n.y > 0.15 && n.x.abs() > 0.15 && n.x.abs() < 0.5) {
-            return n.y > 0.3 ? const Color(0xFFFFFFFF) : const Color(0xFF111111);
-          }
-          if (n.z < -0.6 && n.y < -0.35) return const Color(0xFFE8557A); // dil
-          return spotted(n, p);
-        }, gloss: 0.2);
+        r.capsule(b.a, b.b, b.r, (n, p) => (p.x - mid.x).abs() < 0.17 ? kit.shirt : reticulated(n, p),
+            rb: b.rb, flat: b.flat, gloss: 0.15, bands: 9);
+      case Part.snout:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFF3D9A8), rb: b.rb, gloss: 0.3);
+      case Part.eye:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFFFFFFF), gloss: 0.9);
+      case Part.pupil:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF14101A), gloss: 1, ink: false);
+      case Part.brow || Part.mane || Part.hoof:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4A2A14), rb: b.rb, gloss: 0.2);
+      case Part.tongue:
+        r.capsule(b.a, b.b, b.r, null, color: const Color(0xFFF06292), rb: b.rb, gloss: 0.6);
       default:
-        r.capsule(b.a, b.b, b.r, spotted, gloss: 0.15, bands: 6);
+        final long = (b.b - b.a).length;
+        r.capsule(b.a, b.b, b.r, long > 0.12 ? reticulated : (n, p) => cream,
+            rb: b.rb, flat: b.flat, gloss: 0.15, bands: (long / 0.08).clamp(1, 10).round());
     }
   }
 }

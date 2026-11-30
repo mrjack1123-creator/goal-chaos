@@ -132,6 +132,15 @@ Her bölümün bir görevi vardır, örneğin:
 
 Uygulamada hiçbir yerde "beta / test / placeholder" yazısı olmaz. Her düğme çalışır.
 
+## 6. Görsel stil: canlı çizgi roman (v0.4)
+
+- **Mürekkep hatları:** Her 3B parçanın çevresinde kenar yumuşatmalı koyu bir hat var (tırtıklı üçgen kenarlarını da kapatır). Tribündeki seyirciler ve panolar da aynı hatla çizilir.
+- **Cel ışık:** Gölge, ara ton ve aydınlık arasında keskin geçişler; sıcak ana ışık, soğuk mor gölgeler, turkuaz kenar ışığı, keskin parlama. Yere düşen gölgeler mor tonlu; ekran kenarları hafif kararır.
+- **Yüzler:** Gözler, göz bebekleri, kaşlar, taşan saç hacmi; çizgi film oranları.
+- **Troll zürafa:** Dizli bacaklar ve toynaklar, göğüs ve sağrı, incelen boyun, yele, uzun burun, kocaman gözler, kalkık kaş, sarkan dil, kulaklar, topuzlu boynuzcuklar, püsküllü kuyruk; krem çizgilerle ayrılmış gerçek zürafa lekeleri; başı 1,4 kat büyük (ifadesi okunsun). Boss olarak her 5. frikikte gelir; ileride zorluk ayarına bağlanacak.
+- Tarz yalnızca genel özelliklerden (kalın hat, cel ışık, doygun renk) ilham alır; hiçbir oyunun çizimi kopyalanmaz.
+
+### Eski not (v0.2)
 ## 6. Görsel stil: renkli, canlı, gerçekçi
 
 *(v0.1'deki elle çizilmiş defter stili, senin isteğinle bırakıldı.)*

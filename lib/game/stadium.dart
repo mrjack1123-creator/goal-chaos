@@ -349,14 +349,23 @@ void _paintCrowd(Canvas c, Camera cam, FreeKickSetup s, Size size, int group, {r
         c.drawCircle(l, 0.06 * ppm, body);
         c.drawCircle(rr, 0.06 * ppm, body);
       }
-      body.color = dress;
-      c.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(base.dx - bw / 2, base.dy - bh, bw, bh),
-          Radius.circular(bw * 0.35),
-        ),
-        body,
+      // Mürekkep hatlı gövde ve baş (oyuncularla aynı çizgi roman tarzı).
+      final ink = math.max(0.7, 0.045 * ppm);
+      final torso = RRect.fromRectAndRadius(
+        Rect.fromLTWH(base.dx - bw / 2, base.dy - bh, bw, bh),
+        Radius.circular(bw * 0.35),
       );
+      body.color = _ink;
+      c.drawRRect(torso.inflate(ink), body);
+      c.drawCircle(head, hr + ink, body);
+      body.color = dress;
+      c.drawRRect(torso, body);
+      // Cel ışık: gövdenin sol üstü aydınlık.
+      body.color = const Color(0x33FFF0D0);
+      c.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(base.dx - bw / 2, base.dy - bh, bw * 0.45, bh * 0.6), Radius.circular(bw * 0.3)),
+          body);
       _paintHead(c, head, hr, skin, hairCol, accent, ultra: ultra, look: look);
       // Coşkulu hâlde bazıları atkı sallar (bayrak renkli değil, rastgele).
       if (wild && index % 9 == 0) {
@@ -423,8 +432,18 @@ void _paintFront(Canvas c, Camera cam, FreeKickSetup s, Size size, Image? grass)
         Paint()..color = col);
     pr.fillPolygon(c, [Vec3(x0, 0.84, bz), Vec3(x1, 0.84, bz), Vec3(x1, 0.9, bz), Vec3(x0, 0.9, bz)],
         Paint()..color = const Color(0x66FFFFFF));
+    final outline = pr.polygon([Vec3(x0, 0, bz), Vec3(x1, 0, bz), Vec3(x1, 0.9, bz), Vec3(x0, 0.9, bz)]);
+    if (outline != null) {
+      c.drawPath(outline, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..color = _ink);
+    }
   }
 }
+
+/// Mürekkep rengi (3B çizicideki kenar çizgileriyle aynı).
+const _ink = Color(0xFF160B1C);
 
 const _hairCols = [
   Color(0xFF111111), Color(0xFF3B2A1A), Color(0xFF6B4423), Color(0xFFD9B26F),
