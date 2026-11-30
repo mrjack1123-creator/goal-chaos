@@ -1,0 +1,172 @@
+# Inkick — Tasarım Dokümanı (taslak v0.1)
+
+> Durum: **Onay bekliyor.** Onaylanmadan koda geçilmeyecek.
+> Ana ekran adı: **Inkick** · Mağaza adı: **Inkick: Draw the Curve** (uygunluğu henüz kontrol edilmedi)
+> Motor: **Flutter + Flame** · Depo: **herkese açık** · Platform: iPhone, yalnızca dikey (iPad'de uyumluluk modunda çalışır)
+> Android: **1.0'dan sonra.** Aynı kodla çıkılacak; kod baştan Android'e uygun yazılır.
+
+---
+
+## 1. Tek cümlede oyun
+
+Bir defter sayfasında, parmağınla topun izleyeceği eğriyi çizersin. Top bu eğriyi gerçekçi bir fizikle (falso, yerçekimi, rüzgâr) takip eder. Barajın üstünden ya da yanından dolanıp kaleciyi geçen golü atmaya çalışırsın.
+
+## 2. Ekran ve kamera
+
+- Kamera **topun arkasında, hafif yukarıda** durur ve kaleye bakar (perspektifli 2.5B görünüm). Kale ekranın üst kısmında, top alt kısmındadır.
+- Dünya aslında 3 boyutlu hesaplanır (x = sağ-sol, y = yükseklik, z = derinlik), ekrana perspektifle çizilir. Böylece topun barajın *üstünden* geçmesi ve *yanından* dolanması ayrı ayrı anlaşılır.
+- Topun yerdeki gölgesi her zaman çizilir. Yüksekliği bu gölgeden okursun.
+
+## 3. Ana mekanik: eğriyi çiz
+
+1. Parmağını topun üstüne koyarsın, kaleye doğru bir eğri çizersin, parmağını kaldırırsın.
+2. Çizgi şöyle yorumlanır:
+   | Çizginin özelliği | Topa etkisi |
+   |---|---|
+   | İlk bölümünün yönü | Çıkış yönü |
+   | Ekranda ne kadar yükseğe çıktığı | Topun havalanması (yükseklik) |
+   | Bitiş noktası | Hedeflenen yer (kalede bir nokta) |
+   | Kirişten (düz çizgiden) ne kadar ve hangi yöne saptığı | Falso miktarı ve yönü (Magnus etkisi) |
+   | Çizim hızı (isteğe bağlı) | Gücün küçük bir kısmı (ustalık için) |
+3. Kod, çizilen eğriye **en yakın** uçuşu veren başlangıç hızını ve dönüşü küçük bir arama ile bulur. Sonra top gerçek fizikle uçar. Yani top çizgiyi birebir kopyalamaz ama ona çok yakın gider. Fizik dürüst kalır, oyuncu da "çizdiğim gibi gitti" hissini alır.
+4. Fiziksel olarak imkânsız bir çizgi (aşırı keskin dönüş) çizilirse en yakın mümkün eğri seçilir. Ekranda kurşun kalemle hafif bir düzeltme çizgisi gösterilir.
+5. Atıştan önce çizgiyi silip yeniden çizebilirsin. Atış ancak "parmağı kaldır + kısa bekleme" ya da çift dokunuşla başlar (Ayarlar'dan seçilir).
+
+### Fizik (sabit adım, 1/120 sn)
+- Yerçekimi, hava direnci (hızın karesiyle orantılı), Magnus kuvveti (`k · ω × v`), dönüşün zamanla azalması.
+- Rüzgâr: sabit ya da hafif dalgalı bir yatay kuvvet. Ekranda kâğıt üstüne çizilmiş bir ok ve sayı ile gösterilir.
+- Çarpışmalar: baraj oyuncuları (sıçrayan kapsül şekiller), direk ve üst direk (sekme), file, kaleci elleri.
+- Fizik kodu Flame'den ayrı, saf Dart olarak yazılır, böylece `flutter test` ile birim testleri yapılabilir.
+
+## 4. Derinlik (4.2 "asgari işlev" reddine karşı)
+
+### 4.0 Sezon modu: ülkeni seç, kupayı kazan (YENİ ÖNERİ, onay bekliyor)
+
+Oyunun ana modu. Ana menüde bayraklar sıralanır. Bir ülke seçersin ve o ülkeyi temsil eden karakterle bir sezon oynarsın.
+
+- **Ülkeler:** 1.0'da 24 ülke (ör. İngiltere, İskoçya, Galler, Türkiye, Almanya, Fransa, İspanya, İtalya, Brezilya, Arjantin, Japonya …). Futbolda "UK" diye tek bir takım yok; İngiltere, İskoçya, Galler ve Kuzey İrlanda ayrı ayrı yer alır.
+- **Karakter:** Seçtiğin ülkenin **bayrak renklerinde**, kurşun kalem ve boya kalemiyle çizilmiş bir forma giyer. Formada arma, logo ya da gerçek forma deseni yoktur, yalnızca bayrak renkleri kullanılır.
+- **Sezon yapısı:**
+  1. **Grup aşaması:** 4 ülkelik grupta 3 maç oynanır.
+  2. **Eleme turları:** Çeyrek final, yarı final, final.
+  3. Finali kazanırsan **Frikik Kupası** (*Free Kick Cup*) senin olur ve sezonu 1. bitirirsin. Kupa, Koleksiyon'daki kupa rafına konur.
+- **Bir maç nasıl oynanır:** 5 frikik atarsın, rakip de 5 frikik atar (rakibin atışlarını oyun hesaplar ve ekranda kısaca gösterir). Daha çok gol atan kazanır. Berabere biterse tek atışlık "ani ölüm" oynanır.
+- **Zorluk:** Rakip ülkenin gücü, kalecinin zekâsını, barajın boyunu ve rüzgârı belirler. Turlar ilerledikçe zorluk artar.
+- **Yıldızlar:** Her maçta görevlere göre 3 yıldıza kadar toplanır (kazanmak, doksana gol atmak, bonus koşulu). Toplanan yıldızlar toplar, kalemler ve kâğıtları açar.
+- **Yeni sezon:** Kupayı kazanınca bir sonraki sezon biraz daha zor başlar (Sezon 2, Sezon 3 …). Her ülkeyle ayrı kupa kazanılabilir.
+
+**Telif ve inceleme için kurallar:**
+- "Milli takım", federasyon adı, arma, gerçek forma, gerçek oyuncu adı yok. Yalnızca **ülke adı + bayrak** kullanılır.
+- Turnuvanın adı tamamen bizim: "Frikik Kupası" (*Free Kick Cup*). Genel, betimleyici bir ad; bir markaya ait değil. FIFA, Dünya Kupası, EURO ve benzeri adlar ya da çağrışımlar yok.
+- Bayraklar kodla, basit ve elle çizilmiş biçimde çizilir. Resmî görsel dosyası kullanılmaz.
+- Siyasi açıdan tartışmalı bölgeler listeye alınmaz. Bazı ülkelerin App Store'u bu konuda hassastır.
+
+### 4.1 Meydan Okumalar: 4 defter × 12 sayfa = 48 bölüm
+*(Sezon modu eklenirse bu bölümler ikinci mod olur ve frikik becerisini öğreten bulmacalar gibi çalışır.)*
+Her defter yeni bir kâğıt türü ve yeni bir zorluk getirir:
+
+| Defter | Kâğıt | Yeni öğe |
+|---|---|---|
+| 1. Kareli Defter | Kareli matematik kâğıdı | Temel: baraj, sabit kaleci, "doksan" yıldızları |
+| 2. Çizgili Defter | Çizgili kâğıt | Rüzgâr, zıplayan baraj |
+| 3. Eskiz Defteri | Krem eskiz kâğıdı | Akıllı kaleci, hareketli baraj, uzak mesafe |
+| 4. Kara Tahta | Tebeşirli kara tahta | Her şey bir arada, dar açılar, "tek atış" bölümleri |
+
+Her bölümün bir görevi vardır, örneğin:
+- "Gol at" / "Sol üst doksana at" / "Barajın sağından dolandır" / "Rüzgâra karşı gol" / "3 atışta 2 gol" / "Direkten içeri".
+- **3 yıldız:** ① görevi yap, ② bir doksan hedefine değ, ③ bonus koşulu (ör. tek denemede, en az X falso).
+- Yeni defter, yeterli yıldız toplanınca açılır.
+
+### 4.2 Diğer modlar
+- **Günün Frikiği:** Her gün cihazın tarihine göre (internetsiz, sabit tohumla) üretilen bir meydan okuma ve en iyi skor.
+- **Antrenman:** Top yerini, barajı, rüzgârı ve kaleciyi serbestçe ayarlayıp deneme yaptığın mod.
+
+### 4.3 Kaleci zekâsı
+- Tepki süresi, pozisyon alma (topun açısına göre kaleyi kapatma), topun nereye gideceğini *tahmin etme* ve bu tahmindeki hata payı.
+- Defter ilerledikçe tepki hızlanır, tahmin isabeti artar. Falsolu toplar kalecinin tahminini şaşırtır. Bu yüzden falsolu vuruş ödüllendirilir.
+- Kaleci hiçbir zaman "hile" yapmaz: bir doksan vuruşu her zaman kurtarılamaz olmalıdır.
+
+### 4.4 Puan ve kombo
+- Gol: 100 · Doksan: +150 · Direkten içeri: +75 · Falso bonusu (eğrilik miktarına göre) · Barajın üstünden/yanından dolanma: +50.
+- **Kombo:** Arka arkaya gollerde çarpan artar (×1, ×1.5, ×2 …). Kaçırınca sıfırlanır.
+
+### 4.5 Açılan şeyler (yıldızla, para ile değil)
+- **Top desenleri:** Hepsi bizim çizimimiz (yıldızlı, çizgili, spiral, karalama…). Hiçbiri gerçek bir markanın topuna benzemez.
+- **Kalem renkleri:** Çizgi rengi (kurşun kalem, mavi tükenmez, kırmızı kalem, tebeşir).
+- **Kâğıtlar:** Bitirilen defterin kâğıdı menüde arka plan olarak seçilebilir.
+- **Kupa rafı:** Başarımlar (ör. "10 doksan", "rüzgâra karşı 5 gol"). Hepsi cihazda tutulur, Game Center yok.
+
+## 5. Ekranlar
+
+1. **Açılış:** Doğrudan uygulamanın kendi kâğıt renginde açılır (beyaz flaş yok), sonra ana menü gelir.
+2. **Ana menü:** Sezon (bayrak seçimi) · Meydan Okumalar · Günün Frikiği · Antrenman · Koleksiyon · Nasıl Oynanır · Ayarlar.
+3. **Defter/bölüm seçimi:** Sayfaları çevrilen bir defter. Yıldızlar ve kilitler görünür.
+4. **Oyun:** Görev metni, rüzgâr oku, atış sayısı, skor/kombo, duraklatma düğmesi.
+5. **Sonuç:** Yıldızlar, puan dökümü, tekrar / sonraki bölüm.
+6. **Nasıl Oynanır:** 4–5 sayfalık, animasyonlu ve çizimli anlatım. Her an menüden açılabilir. İlk açılışta bölüm 1 de kısa bir rehber içerir.
+7. **Koleksiyon:** Toplar, kalemler, kâğıtlar, kupa rafı.
+8. **Ayarlar:** Müzik, efekt sesi, titreşim, dil (cihaz diline uyar; uygulama içinden de değiştirilebilir), atış tetikleme biçimi, ilerlemeyi sıfırla (onay ister).
+   - **Hakkında:** Sürüm, gizlilik politikası linki, destek linki, lisanslar ekranı.
+
+Uygulamada hiçbir yerde "beta / test / placeholder" yazısı olmaz. Her düğme çalışır.
+
+## 6. Görsel stil: elle çizilmiş defter
+
+- Her şey kodla (Flame + Canvas) çizilir. Hazır görsel paketi kullanılmaz.
+- **"Kaynayan çizgi" efekti:** Çizgiler saniyede birkaç kez çok hafif titrer, gerçek kalemle çizilmiş gibi canlı görünür. Ayarlardan kapatılabilir (hareket hassasiyeti olanlar için).
+- Oyuncular ve kaleci basit karalama figürlerdir: yüz yok, forma yok, ülke ya da kulüp rengi yok. Baraj, aynı kalemle taranmış kapsül şekillerden oluşur.
+- Kale, file ve saha çizgileri kurşun kalem taraması ile çizilir. Topun izi de kalem çizgisi olarak kalır.
+- **Font:** Elle yazı görünümlü, OFL lisanslı bir font (aday: *Patrick Hand* ya da *Kalam*). Font dosyası uygulamanın içine konur. `google_fonts` paketi kullanılmaz, çünkü o paket fontu internetten indirir.
+- Arapça için OFL lisanslı, Arapça destekli bir el yazısı font (aday: *Noto Kufi Arabic* ya da benzeri) kullanılır.
+
+## 7. Ses
+
+- Tüm efektler ve müzik **kodla üretilir:** depodaki bir betik (`tools/synth/`) WAV dosyalarını sentezler. Böylece lisans sorunu olmaz.
+  - Efektler: vuruş "tok"u, kalem çizme hışırtısı, file sesi, direk "tınn"ı, kaleci yakalaması, kalabalık yerine *kâğıt hışırtısı + ıslık* (stile uygun), yıldız "pling"i.
+  - Müzik: Kısa, döngüsel, hafif bir menü ezgisi ve bir oyun ezgisi.
+- Çalma için `flame_audio` (altında `audioplayers`) kullanılır. Titreşim için Flutter'ın kendi `HapticFeedback`'i yeterlidir, ek paket gerekmez.
+
+## 8. Diller
+
+- Önerilen 1.0 dilleri: **İngilizce, Türkçe, Almanca, İspanyolca, Fransızca, Portekizce (Brezilya), Arapça** (sağdan sola dahil).
+- Tüm metinler tek bir dosyada tutulur (`lib/l10n/strings.json`). CI'da `tools/check_strings.dart` eksik ya da fazla anahtarı yakalar ve hata verir.
+- Mağaza metinleri ve web sitesi en az EN ve TR olur, mümkünse yukarıdaki dillerin hepsinde.
+
+## 9. Gizlilik ve teknik sınırlar
+
+- Reklam yok, satın alma yok, hesap yok, internet gerekmez, veri toplanmaz, analitik ve çökme raporu SDK'sı yok.
+- **Kullanılacak paketler (en az):**
+  | Paket | Neden | Gizlilik |
+  |---|---|---|
+  | `flame` | Oyun motoru | Saf Dart, iOS'a yerel kod eklemez |
+  | `flame_audio` / `audioplayers` | Ses | Kendi gizlilik bildirimi var; veri toplamaz |
+  | `shared_preferences` | İlerlemeyi kaydetmek | UserDefaults, gerekçe kodu CA92.1 |
+  | `url_launcher` | Ayarlar > Hakkında'daki gizlilik ve destek linklerini açmak | Flutter ekibinin paketi, gizlilik bildirimi var |
+  | `flutter_localizations` | Dil desteği | Flutter SDK'nın parçası |
+- `ios/Runner/PrivacyInfo.xcprivacy`: izleme yok, toplanan veri yok, UserDefaults CA92.1. Gerekirse SystemBootTime 35F9.1 eklenir. CI'da dosyanın derlenmiş pakette olduğu doğrulanır.
+- `ITSAppUsesNonExemptEncryption = NO`, `TARGETED_DEVICE_FAMILY = 1`, yalnızca dikey yön, tam ekran, durum çubuğu gizli.
+- Ekran görüntüsü ve demo sahneleri yalnızca debug derlemede bulunur (`const bool.fromEnvironment('SHOTS')` + `kDebugMode`). Release derlemede bu kod hiç yer almaz.
+
+## 10. Telif ve marka
+
+- Gerçek kulüp, milli takım, oyuncu, forma, logo, stadyum, turnuva veya lig adı ya da çağrışımı yok.
+- Top tasarımları özgün. Klasik siyah beyaz altıgenli top da kullanılmaz, kendi desenlerimizi çizeriz.
+- Kaynak kodda ve metinlerde başka bir oyunun adı geçmez. Gönderimden önce bunu tarayan bir CI kontrolü olur.
+- `LISANSLAR.md`: Fontlar (OFL), Flutter/Flame ve paket lisansları. Sesler ve çizimler "bu projede kodla üretildi" diye belirtilir. Aynı liste uygulamadaki Lisanslar ekranında da görünür.
+
+## 11. Yol haritası (onaydan sonra)
+
+1. **İskelet:** Flutter projesi, Flame, `AGENTS.md`, `.gitignore`, `ci.yml` (analyze + test). Windows'ta `flutter run -d windows` ile açılıyor.
+2. **Fizik ve çizim:** Saf Dart fizik çekirdeği + testleri. Çizgiden atışa dönüştürme. Tek bir test sahnesinde top, baraj ve kale.
+3. **Oynanış:** Kaleci zekâsı, rüzgâr, doksan hedefleri, puan ve kombo, ilk 12 bölüm. → *Senin Windows'ta denemen ve geri bildirimin.*
+4. **Görsel ve ses:** Defter stili, kaynayan çizgi, ses sentezi.
+5. **Menüler:** Tüm ekranlar, 48 bölüm, Günün Frikiği, Antrenman, Koleksiyon, diller.
+6. **iOS altyapısı:** GitHub Actions iş akışları (testflight, device-check, appstore, review-video, submit, status), gizlilik bildirimi, ilk TestFlight.
+7. **Mağaza:** Web sitesi, metadata, yaş anketi, review notu, ekran görüntüleri, demo videosu. Kontrol listesi senin onayına sunulur.
+
+## 12. Senin karar vermen gereken açık noktalar
+
+1. Bu tasarım genel olarak uygun mu?
+2. 48 bölüm ve 4 defter yeterli mi? (Önerim: 1.0 için evet. Sonraki sürümlerde yeni defter eklenebilir.)
+3. Önerilen 7 dil uygun mu?
+4. Kategori: **Oyunlar > Spor** (birincil), **Arcade** (ikincil). Uygun mu?
