@@ -127,6 +127,62 @@ class InkickGame extends FlameGame {
   int attemptsLeft = 3;
   int bestFloor = 1;
 
+  /// Test menüsü: açıkken rekor, skor ve toplar kaydedilmez; denemeler sınırsız yapılabilir;
+  /// şakalar elle seçilebilir (null: katın kendi şakaları).
+  bool testMode = false;
+  bool infiniteTries = false;
+  Set<Prank>? testPranks;
+
+  /// Şaka tanıtım katları (şaka rehberi de bunu kullanır).
+  static const prankIntro = <int, Prank>{
+    3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall, 8: Prank.twinKeeper, 9: Prank.slidingGoal,
+    11: Prank.narrowGoal, 12: Prank.invisibleKeeper, 13: Prank.rubberPosts, 14: Prank.balloons,
+    16: Prank.giantBall, 17: Prank.miniBall, 18: Prank.timedShot,
+  };
+
+  /// Boss katları: 5 zürafa, 10 kertenkeleler, 15 timsah, 20 ayı, 25 trol.
+  static const bossNames = <int, String>{
+    5: 'ZÜRAFA', 10: 'KERTENKELE ADAMLAR', 15: 'TİMSAH', 20: 'AYI', 25: 'TROL',
+  };
+
+  /// Test menüsü: doğrudan [floor]. kata geç (şakaları elle seçmek için [pranks]).
+  void adminJump(int floor, {Set<Prank>? pranks}) {
+    testMode = true;
+    testPranks = pranks;
+    spot = floor - 2;
+    streak = 0;
+    _runSeed = _rng.nextInt(1 << 20);
+    _nextKick(newSpot: true);
+    closeMenu();
+  }
+
+  /// Test modundan çık: normal kule 1. kattan başlar.
+  void adminExit() {
+    testMode = false;
+    infiniteTries = false;
+    testPranks = null;
+    spot = -1;
+    streak = 0;
+    _nextKick(newSpot: true);
+  }
+
+  /// Test menüsü: bütün ilerlemeyi sıfırlar (skor, gol, kat, ipuçları, toplar).
+  Future<void> adminResetProgress() async {
+    totalGoals = 0;
+    bestScore = 0;
+    bestFloor = 1;
+    ballDesign = 0;
+    giraffeHintSeen = bearHintSeen = crocHintSeen = lizardHintSeen = trollHintSeen = false;
+    _unlockedSeen = 0;
+    await saveProgress();
+  }
+
+  /// Bir deneme hakkını harcar; hak kaldıysa true.
+  bool _useAttempt() {
+    if (infiniteTries) return true;
+    return --attemptsLeft > 0;
+  }
+
   /// Kule bitti yazısının başladığı an (−10: yok) ve o koşuda ulaşılan kat.
   double towerOverAt = -10;
   int towerOverFloor = 0;
@@ -138,10 +194,7 @@ class InkickGame extends FlameGame {
   /// 3–9 her şaka bir kez tanıtılır; 11'den sonra ikişer şaka rastgele birleşir.
   Set<Prank> pranksFor(int floor) {
     if (floor <= 2 || floor % 5 == 0) return const {};
-    const intro = {3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall, 8: Prank.twinKeeper, 9: Prank.slidingGoal,
-      11: Prank.narrowGoal, 12: Prank.invisibleKeeper, 13: Prank.rubberPosts, 14: Prank.balloons,
-      16: Prank.giantBall, 17: Prank.miniBall, 18: Prank.timedShot};
-    final first = intro[floor];
+    final first = prankIntro[floor];
     if (first != null) return {first};
     final r = math.Random(floor * 7919 + _runSeed);
     final all = [...Prank.values]..shuffle(r);
@@ -236,11 +289,13 @@ class InkickGame extends FlameGame {
     // Geliştirme: ?kat=N ile kule N. kattan başlar.
     final katParam = kIsWeb ? int.tryParse(Uri.base.queryParameters['kat'] ?? '') : null;
     if (katParam != null && katParam > 1) {
+      testMode = true;
       spot = katParam - 2;
       _nextKick(newSpot: true);
     }
     final bossParam = kIsWeb ? Uri.base.queryParameters['boss'] : null;
     if (const ['1', '2', '3', '4', '5'].contains(bossParam)) {
+      testMode = true;
       spot = switch (bossParam) { '1' => 3, '4' => 8, '3' => 13, '5' => 23, _ => 18 }; // zürafa, kertenkele, timsah, trol, ayı
       _nextKick(newSpot: true);
     }
@@ -325,9 +380,14 @@ class InkickGame extends FlameGame {
         croc: croc,
         lizards: lizards,
         troll: troll,
-        pranks: pranksFor(spot + 1),
+        pranks: boss ? const {} : (testPranks ?? pranksFor(spot + 1)),
       );
       attemptsLeft = 3;
+      // Ulaşılan en yüksek kat hemen saklanır (şaka rehberi buna göre açılır).
+      if (!testMode && floor > bestFloor) {
+        bestFloor = floor;
+        saveProgress();
+      }
       if (setup.pranks.isNotEmpty) floorIntroAt = clock;
       if (boss) {
         bossIntroAt = clock;
@@ -455,7 +515,7 @@ class InkickGame extends FlameGame {
       if (_resultTimer > wait) {
         if (s.outcome == Outcome.goal) {
           _nextKick(newSpot: true);
-        } else if (--attemptsLeft <= 0) {
+        } else if (!_useAttempt()) {
           _towerOver();
         } else {
           _nextKick(newSpot: false);
@@ -470,7 +530,7 @@ class InkickGame extends FlameGame {
     streak = 0;
     hype *= 0.6;
     Sound.play('whistle', volume: 0.7);
-    if (--attemptsLeft <= 0) {
+    if (!_useAttempt()) {
       _towerOver();
     } else {
       _nextKick(newSpot: false);
@@ -481,7 +541,7 @@ class InkickGame extends FlameGame {
   void _towerOver() {
     towerOverFloor = floor;
     towerOverAt = clock;
-    if (floor > bestFloor) bestFloor = floor;
+    if (!testMode && floor > bestFloor) bestFloor = floor;
     saveProgress();
     spot = -1;
     streak = 0;
@@ -497,13 +557,13 @@ class InkickGame extends FlameGame {
       Sound.play('net');
       Sound.play('cheer', volume: 0.6 + 0.4 * math.min(1, crowdEnergy));
       goals++;
-      totalGoals++;
+      if (!testMode) totalGoals++;
       _checkUnlock();
       streak++;
       goalTime = s.time;
       final report = Scoring.goalReport(sim: s, shot: _lastShot!, streak: streak);
       score += report.total;
-      if (score > bestScore) bestScore = score;
+      if (!testMode && score > bestScore) bestScore = score;
       saveProgress();
       final before = hype;
       hype = math.min(1, hype + Scoring.hypeGain(report.total));

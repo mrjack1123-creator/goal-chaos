@@ -1,0 +1,191 @@
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/widgets.dart';
+
+import '../game/inkick_game.dart';
+import 'ui_kit.dart';
+
+/// NASIL OYNANIR: kısa, resimsiz adımlar.
+class HowToPage extends StatelessWidget {
+  final VoidCallback onBack;
+  const HowToPage({super.key, required this.onBack});
+
+  static const _steps = [
+    ('1', 'ÇİZ', 'Parmağını topun üstüne koy, kaleye doğru bir eğri çiz, bırak. Top çizginin bittiği yere gider.'),
+    ('2', 'FALSO VER', 'Eğriyi ne kadar bükersen top havada o kadar kıvrılır. Barajın yanından dolandır!'),
+    ('3', 'YÜKSELT', 'Çizgi ekranda ne kadar yükseğe çıkarsa top o kadar havalanır. Barajı aşmak için yukarı çiz.'),
+    ('4', 'KULEYE ÇIK', 'Her gol seni bir kat yukarı çıkarır. Her katta 3 hakkın var; üçü de kaçarsa kule biter.'),
+    ('5', 'ŞAKALARA HAZIR OL', 'Her katın başında bir kart o katın şakasını önceden söyler. Beş katta bir boss çıkar!'),
+    ('6', 'ADRENALİN', 'Güzel gollerle adrenalin dolar. Dolunca bir sonraki atışın çok daha sert olur.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return UiPage(
+      title: 'NASIL OYNANIR',
+      onBack: onBack,
+      child: Column(children: [
+        for (final s in _steps)
+          UiCard(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: uiGold, shape: BoxShape.circle, border: Border.all(color: uiInk, width: 2)),
+                child: Text(s.$1, style: uiText(17, color: uiInk, w: FontWeight.w900).copyWith(shadows: const [])),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s.$2, style: uiText(16, color: uiGold, spacing: 1)),
+                  const SizedBox(height: 3),
+                  Text(s.$3, style: uiText(13, w: FontWeight.w600, color: const Color(0xFFE6EAF5)).copyWith(shadows: const [])),
+                ]),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+/// TROL REHBERİ: boss'lar ve şakalar; ulaşılan en yüksek kata göre açılır.
+class GuidePage extends StatelessWidget {
+  final InkickGame game;
+  final VoidCallback onBack;
+  const GuidePage({super.key, required this.game, required this.onBack});
+
+  static const _bossHints = {
+    5: 'Barajda tek başına durur; uzun boynu topu üstten keser.',
+    10: 'Çok yükseğe zıplar; zıplayınca altları açılır.',
+    15: 'Yerde yatar, alçak topları keser. Doksanlar açıktır.',
+    20: 'Dev kaleci: ağır ama kolları çok uzun.',
+    25: 'Son sınav: üst direğe yetişir ama yere eğilemez. Barajı kertenkelelerden.',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final best = game.bestFloor;
+    Widget row(int floor, String title, String hint, {Color border = const Color(0x55FFFFFF)}) {
+      final open = best >= floor;
+      return UiCard(
+        border: border,
+        child: Row(children: [
+          Container(
+            width: 44,
+            alignment: Alignment.center,
+            child: Text('$floor', style: uiText(22, color: open ? uiGold : uiSoft, w: FontWeight.w900, italic: true)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(open ? title : '???', style: uiText(15, color: open ? const Color(0xFFFFFFFF) : uiSoft, spacing: 0.8)),
+              const SizedBox(height: 2),
+              Text(open ? hint : '$floor. katta açılır',
+                  style: uiText(12, w: FontWeight.w600, color: open ? const Color(0xFFE6EAF5) : uiRed).copyWith(shadows: const [])),
+            ]),
+          ),
+        ]),
+      );
+    }
+
+    return UiPage(
+      title: 'TROL REHBERİ',
+      subtitle: 'Kuleyi çıktıkça şakalar ve boss\'lar açılır.\nEn yüksek katın: $best',
+      onBack: onBack,
+      child: Column(children: [
+        Align(alignment: Alignment.centerLeft, child: Text('BOSS\'LAR', style: uiText(13, color: uiGold, spacing: 3))),
+        const SizedBox(height: 6),
+        for (final e in InkickGame.bossNames.entries) row(e.key, e.value, _bossHints[e.key]!, border: uiGold),
+        const SizedBox(height: 6),
+        Align(alignment: Alignment.centerLeft, child: Text('ŞAKALAR', style: uiText(13, color: uiGold, spacing: 3))),
+        const SizedBox(height: 6),
+        for (final e in InkickGame.prankIntro.entries) row(e.key, e.value.title, e.value.hint),
+      ]),
+    );
+  }
+}
+
+/// EMEĞİ GEÇENLER: metin `EMEGI_GECENLER.md` dosyasının "Ekrana girecek metin" bölümünden okunur;
+/// böylece dosyaya eklenen her eser ekrana kendiliğinden girer.
+class CreditsPage extends StatefulWidget {
+  final VoidCallback onBack;
+  const CreditsPage({super.key, required this.onBack});
+
+  @override
+  State<CreditsPage> createState() => _CreditsPageState();
+}
+
+class _CreditsPageState extends State<CreditsPage> {
+  late final Future<List<String>> _lines = _load();
+
+  static Future<List<String>> _load() async {
+    final raw = await rootBundle.loadString('EMEGI_GECENLER.md');
+    final all = raw.split('\n');
+    final start = all.indexWhere((l) => l.startsWith('## Ekrana girecek metin'));
+    if (start < 0) return all;
+    final out = <String>[];
+    for (var i = start + 1; i < all.length; i++) {
+      if (all[i].startsWith('---')) break;
+      out.add(all[i]);
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return UiPage(
+      title: 'EMEĞİ GEÇENLER',
+      onBack: widget.onBack,
+      child: FutureBuilder<List<String>>(
+        future: _lines,
+        builder: (context, snap) {
+          if (!snap.hasData) return Text('Yükleniyor…', style: uiText(14, color: uiSoft));
+          // Önce satırları öğelere topla: kısa satırlara bölünmüş paragraf ve madde devam satırları birleşir.
+          final items = <(String, String)>[]; // (tür: h/b/p, metin)
+          var cont = false;
+          for (final l in snap.data!) {
+            final t = l.trim();
+            if (t.isEmpty) {
+              cont = false;
+              continue;
+            }
+            final plain = t.replaceAll('**', '');
+            if (t.startsWith('**') && t.endsWith('**')) {
+              items.add(('h', plain));
+              cont = false;
+            } else if (t.startsWith('- ')) {
+              items.add(('b', plain.substring(2)));
+              cont = true;
+            } else if (cont && items.isNotEmpty && (l.startsWith(' ') || items.last.$1 == 'p')) {
+              items[items.length - 1] = (items.last.$1, '${items.last.$2} $plain');
+            } else {
+              items.add(('p', plain));
+              cont = true;
+            }
+          }
+          final children = <Widget>[];
+          for (final it in items) {
+            if (it.$1 == 'h') {
+              final first = children.isEmpty;
+              children.add(Padding(
+                padding: EdgeInsets.only(top: first ? 0 : 16, bottom: 6),
+                child: Text(it.$2, textAlign: TextAlign.center, style: uiText(first ? 26 : 15, color: uiGold, spacing: first ? 2 : 3)),
+              ));
+            } else {
+              final bullet = it.$1 == 'b';
+              children.add(Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(it.$2,
+                    textAlign: TextAlign.center,
+                    style: uiText(bullet ? 13 : 12, w: FontWeight.w600, color: bullet ? const Color(0xFFE6EAF5) : uiSoft)
+                        .copyWith(shadows: const [])),
+              ));
+            }
+          }
+          return Column(children: children);
+        },
+      ),
+    );
+  }
+}

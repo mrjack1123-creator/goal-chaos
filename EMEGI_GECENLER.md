@@ -1,6 +1,6 @@
 # Emeği Geçenler
 
-Bu dosya oyundaki **"Emeği geçenler"** ekranının metnidir. Oyuna yeni hazır bir model, ses ya da yazı tipi
+Bu dosya oyundaki **"Emeği geçenler"** ekranının metnidir (ekran hazır: ana menü > EMEĞİ GEÇENLER; "Ekrana girecek metin" bölümünü okur). Oyuna yeni hazır bir model, ses ya da yazı tipi
 eklendiğinde buraya da eklenir. Ekran, oyun bitmeye yakın Ayarlar menüsüne konacak (karar: kullanıcı, 2026-12-01).
 
 CC BY lisanslı her eser için yapımcının adı, eserin adı, kaynağı ve lisansı yazılmak **zorundadır**.

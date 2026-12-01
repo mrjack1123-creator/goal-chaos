@@ -67,6 +67,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/audio/
+    - EMEGI_GECENLER.md
     - assets/models/player_male_kitmask.bin
     - assets/models/skin_male_dark.png
     - assets/models/skin_male_light.png

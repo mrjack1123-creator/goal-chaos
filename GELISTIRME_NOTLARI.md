@@ -209,3 +209,11 @@ $G = "C:\Users\gg\inkick-kaynaklar\base-characters\Universal Base Characters[Sta
 ## 6. Lisanslar
 
 Bütün hazır modeller CC0 (Quaternius). Ayrıntılar `LISANSLAR.md`'de. Yeni hazır bir model eklenince oraya kaynak bağlantısı ve lisans yazılmalı.
+
+- **Ana menü ve test menüsü (v1.0):**
+  - Dosyalar: `lib/ui/menu.dart` (ana sayfa + top seçimi), `ui_kit.dart` (ortak renk, düğme, sayfa çerçevesi), `info_pages.dart` (Nasıl oynanır, Trol rehberi, Emeği geçenler), `admin_menu.dart` (Test menüsü).
+  - Ana sayfa: OYNA/DEVAM ET, TOPLAR, TROL REHBERİ, NASIL OYNANIR, SES; altta REKOR KAT, EN İYİ SKOR, TOPLAM GOL; alt bağlantılar EMEĞİ GEÇENLER ve TEST MENÜSÜ.
+  - Trol rehberi: boss ve şakalar `bestFloor`'a göre açılır (kapalılar "???"). Şaka tanıtım katları `InkickGame.prankIntro`, boss'lar `InkickGame.bossNames`. Test: her şakanın tanıtım katı olmalı (`widget_test.dart`).
+  - Emeği geçenler ekranı `EMEGI_GECENLER.md` dosyasının "## Ekrana girecek metin" bölümünü okur (pubspec'te asset). Dosyaya eser eklenince ekran kendiliğinden güncellenir; yeni model/ses eklerken dosyayı güncellemeyi unutma.
+  - Test menüsü (mağaza incelemecisi ve geliştirici için): kata git (1–25, 30/40/50), boss'a git, şakaları elle seç, sınırsız deneme, test modundan çık, ilerlemeyi sıfırla (iki dokunuş). Test modunda (`testMode`; `?kat=` ve `?boss=` da açar) rekor kat, en iyi skor ve toplam gol (top açma) kaydedilmez. Mağaza incelemesi notuna "ana menü > TEST MENÜSÜ" yazılacak.
+  - `bestFloor` artık kata çıkılınca hemen saklanır (eskiden yalnızca kule bitince).

@@ -6,24 +6,14 @@ import '../game/inkick_game.dart';
 import '../game/scene3d.dart';
 import '../game/sound.dart';
 import '../physics/vec3.dart';
+import 'admin_menu.dart';
+import 'info_pages.dart';
+import 'ui_kit.dart';
 
-const _ink = Color(0xFF160B1C);
-const _gold = Color(0xFFFFD23F);
-const _teal = Color(0xFF14B8A6);
+enum _Page { home, balls, howTo, guide, credits, admin }
 
-TextStyle _txt(double size, {Color color = const Color(0xFFFFFFFF), FontWeight w = FontWeight.w800,
-        bool italic = false, double spacing = 0}) =>
-    TextStyle(
-      fontSize: size,
-      fontWeight: w,
-      fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-      color: color,
-      letterSpacing: spacing,
-      decoration: TextDecoration.none,
-      shadows: const [Shadow(blurRadius: 8, color: Color(0xAA000000), offset: Offset(0, 3))],
-    );
-
-/// Ana menü: oyna, top seçimi, ses, en iyi skor. Sahne arkada yaşamaya devam eder.
+/// Ana menü: oyna, toplar, trol rehberi, nasıl oynanır, ses, emeği geçenler, test menüsü.
+/// Sahne arkada yaşamaya devam eder.
 class MainMenu extends StatefulWidget {
   final InkickGame game;
   const MainMenu({super.key, required this.game});
@@ -33,20 +23,48 @@ class MainMenu extends StatefulWidget {
 }
 
 class _MainMenuState extends State<MainMenu> {
-  bool _balls = false;
+  _Page _page = _Page.home;
 
   InkickGame get g => widget.game;
 
+  void _go(_Page p) => setState(() => _page = p);
+  void _home() => setState(() => _page = _Page.home);
+
   @override
   Widget build(BuildContext context) {
+    final body = switch (_page) {
+      _Page.home => _homePage(),
+      _Page.balls => _ballPicker(),
+      _Page.howTo => HowToPage(onBack: _home),
+      _Page.guide => GuidePage(game: g, onBack: _home),
+      _Page.credits => CreditsPage(onBack: _home),
+      _Page.admin => AdminPage(game: g, onBack: _home),
+    };
     return Container(
       color: const Color(0xB30B0618),
       padding: const EdgeInsets.symmetric(horizontal: 28),
-      child: SafeArea(child: _balls ? _ballPicker() : _home()),
+      child: SafeArea(child: body),
     );
   }
 
-  Widget _home() {
+  Widget _stat(String label, String value) => Expanded(
+        child: Column(children: [
+          Text(value, style: uiText(22, color: uiGold, w: FontWeight.w900, italic: true)),
+          Text(label, style: uiText(10, color: uiSoft, spacing: 1.5)),
+        ]),
+      );
+
+  Widget _link(String label, VoidCallback onTap) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Text(label, style: uiText(11, color: uiSoft, spacing: 1.5, w: FontWeight.w700)),
+        ),
+      );
+
+  Widget _homePage() {
+    final inProgress = g.shots > 0;
     return Column(
       children: [
         const Spacer(flex: 2),
@@ -63,32 +81,55 @@ class _MainMenuState extends State<MainMenu> {
                   ..style = PaintingStyle.stroke
                   ..strokeWidth = 8
                   ..strokeJoin = StrokeJoin.round
-                  ..color = _ink,
+                  ..color = uiInk,
               )),
-          Text('INKICK', style: _txt(64, color: _gold, w: FontWeight.w900, italic: true, spacing: 2)),
+          Text('INKICK', style: uiText(64, color: uiGold, w: FontWeight.w900, italic: true, spacing: 2)),
         ]),
-        Text('ÇİZ · FALSO VER · GOL!', style: _txt(14, spacing: 3, color: const Color(0xFFB9C2D8))),
+        Text('ÇİZ · FALSO VER · GOL!', style: uiText(14, spacing: 3, color: uiSoft)),
+        if (g.testMode)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text('TEST MODU · KAT ${g.floor}', style: uiText(12, color: uiRed, spacing: 2)),
+          ),
         const Spacer(flex: 2),
-        _Button(label: 'OYNA', color: _gold, textColor: _ink, big: true, onTap: () {
-          g.closeMenu();
-        }),
+        UiButton(label: inProgress ? 'DEVAM ET' : 'OYNA', color: uiGold, textColor: uiInk, big: true, onTap: g.closeMenu),
         const SizedBox(height: 14),
-        _Button(label: 'TOPLAR', color: _teal, onTap: () => setState(() => _balls = true)),
-        const SizedBox(height: 14),
-        _Button(
-          label: Sound.muted ? 'SES: KAPALI' : 'SES: AÇIK',
-          color: const Color(0xFF3B2A55),
-          onTap: () {
-            Sound.setMuted(!Sound.muted);
-            g.saveProgress();
-            setState(() {});
-          },
-        ),
+        Row(children: [
+          Expanded(child: UiButton(label: 'TOPLAR', color: uiTeal, small: true, onTap: () => _go(_Page.balls))),
+          const SizedBox(width: 12),
+          Expanded(child: UiButton(label: 'TROL REHBERİ', color: const Color(0xFF8E2A5B), small: true, onTap: () => _go(_Page.guide))),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: UiButton(label: 'NASIL OYNANIR', color: uiPurple, small: true, onTap: () => _go(_Page.howTo))),
+          const SizedBox(width: 12),
+          Expanded(
+            child: UiButton(
+              label: Sound.muted ? 'SES: KAPALI' : 'SES: AÇIK',
+              color: uiPurple,
+              small: true,
+              onTap: () {
+                Sound.setMuted(!Sound.muted);
+                g.saveProgress();
+                setState(() {});
+              },
+            ),
+          ),
+        ]),
         const Spacer(),
-        Text('EN İYİ SKOR  ${g.bestScore}', style: _txt(15, color: _gold, spacing: 1.5)),
-        const SizedBox(height: 4),
-        Text('TOPLAM GOL  ${g.totalGoals}', style: _txt(13, color: const Color(0xFFB9C2D8), spacing: 1.5)),
-        const SizedBox(height: 28),
+        Row(children: [
+          _stat('REKOR KAT', '${g.bestFloor}'),
+          _stat('EN İYİ SKOR', '${g.bestScore}'),
+          _stat('TOPLAM GOL', '${g.totalGoals}'),
+        ]),
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _link('EMEĞİ GEÇENLER', () => _go(_Page.credits)),
+          Text('·', style: uiText(11, color: uiSoft)),
+          _link('TEST MENÜSÜ', () => _go(_Page.admin)),
+        ]),
+        Text('v1.0.0', style: uiText(10, color: const Color(0x88B9C2D8), spacing: 1)),
+        const SizedBox(height: 14),
       ],
     );
   }
@@ -97,8 +138,8 @@ class _MainMenuState extends State<MainMenu> {
     return Column(
       children: [
         const SizedBox(height: 28),
-        Text('TOPLAR', style: _txt(34, color: _gold, w: FontWeight.w900, italic: true)),
-        Text('Gol attıkça yeni toplar açılır', style: _txt(13, color: const Color(0xFFB9C2D8))),
+        Text('TOPLAR', style: uiText(34, color: uiGold, w: FontWeight.w900, italic: true)),
+        Text('Gol attıkça yeni toplar açılır', style: uiText(13, color: uiSoft)),
         const SizedBox(height: 22),
         Expanded(
           child: GridView.count(
@@ -111,7 +152,7 @@ class _MainMenuState extends State<MainMenu> {
             ],
           ),
         ),
-        _Button(label: 'GERİ', color: const Color(0xFF3B2A55), onTap: () => setState(() => _balls = false)),
+        UiButton(label: 'GERİ', color: uiPurple, onTap: _home),
         const SizedBox(height: 24),
       ],
     );
@@ -127,7 +168,7 @@ class _MainMenuState extends State<MainMenu> {
         decoration: BoxDecoration(
           color: const Color(0xCC1A1030),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: selected ? _gold : const Color(0x55FFFFFF), width: selected ? 3 : 1.5),
+          border: Border.all(color: selected ? uiGold : const Color(0x55FFFFFF), width: selected ? 3 : 1.5),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -137,9 +178,9 @@ class _MainMenuState extends State<MainMenu> {
               child: SizedBox(width: 76, height: 76, child: CustomPaint(painter: _BallPainter(d))),
             ),
             const SizedBox(height: 10),
-            Text(d.name.toUpperCase(), style: _txt(14, spacing: 1)),
+            Text(d.name.toUpperCase(), style: uiText(14, spacing: 1)),
             Text(open ? (selected ? 'SEÇİLİ' : 'SEÇ') : '${d.unlockGoals} GOL',
-                style: _txt(11, color: open ? (selected ? _gold : const Color(0xFFB9C2D8)) : const Color(0xFFFF8A8A))),
+                style: uiText(11, color: open ? (selected ? uiGold : uiSoft) : uiRed)),
           ],
         ),
       ),
@@ -183,37 +224,6 @@ class PauseButton extends StatelessWidget {
   }
 }
 
-class _Button extends StatelessWidget {
-  final String label;
-  final Color color;
-  final Color textColor;
-  final bool big;
-  final VoidCallback onTap;
-  const _Button(
-      {required this.label, required this.color, required this.onTap, this.textColor = const Color(0xFFFFFFFF), this.big = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: big ? 64 : 52,
-        width: double.infinity,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _ink, width: 3),
-          boxShadow: const [BoxShadow(color: Color(0x66000000), offset: Offset(0, 5), blurRadius: 0)],
-        ),
-        child: Text(label,
-            style: _txt(big ? 26 : 18, color: textColor, w: FontWeight.w900, italic: true, spacing: 1.5)
-                .copyWith(shadows: const [])),
-      ),
-    );
-  }
-}
-
 /// Top önizlemesi: topun desenini bir kürenin üstüne ışıkla boyar.
 class _BallPainter extends CustomPainter {
   final BallDesign design;
@@ -247,7 +257,7 @@ class _BallPainter extends CustomPainter {
     canvas.drawCircle(c, r, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
-      ..color = _ink);
+      ..color = uiInk);
     canvas.drawCircle(c.translate(-r * 0.35, -r * 0.4), r * 0.16, Paint()..color = const Color(0x88FFFFFF));
   }
 
