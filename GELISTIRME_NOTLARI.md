@@ -57,6 +57,18 @@ $G = "C:\Users\gg\inkick-kaynaklar\base-characters\Universal Base Characters[Sta
    C:\flutter\bin\dart.bat run tools/kitcloth.dart C:\Users\gg\inkick-kaynaklar\player_male_katmansiz.glb assets/models/player_male.glb
    ```
 
+   Sonra küçült (oyuncunun vücut dokusunu oyun kendisi üretir; modeldeki dokular küçük kalabilir):
+
+   ```powershell
+   C:\flutter\bin\dart.bat run tools/glbslim.dart assets/models/player_male.glb assets/models/player_male.glb --max=512 --strip-anims
+   ```
+
+   **Küçültme (bütün modeller):** flutter_scene her dokuyu sıkıştırılmamış piksel olarak paketler (2048² ≈ 16 MB).
+   - `glbslim` dokuları küçültür: saydam olanlar PNG, diğerleri JPEG olur. Ayrıca animasyonları ve hiçbir malzemenin kullanmadığı resimleri atar.
+   - Ayarlar: hayvanlar `--max=1024 --normal-max=512`, saçlar `--max=512`.
+   - Sonuç: modeller ~63 MB → 16 MB; derlenmiş paket 69 MB → 30 MB.
+   - Dikkat: `assets/` içinde bozuk bir model varken `dart run tools/...` derleme kancasını çalıştırıp çöker. Böyle bir durumda araçlar proje dışına kopyalanıp `dart.exe` ile çalıştırılmalı.
+
 3. **Katmansız modeli kaybedersek** kaynaktan yeniden üretilir. Normal ve Roughness resimleri atılır, dosya küçülür:
 
    ```powershell
