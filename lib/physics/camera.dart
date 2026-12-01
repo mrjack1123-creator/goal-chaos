@@ -24,6 +24,10 @@ class Camera {
   Camera._(this.width, this.screenHeight, this.pos, this.sinYaw, this.cosYaw,
       this.focal, this.principalY);
 
+  /// Serbest kamera (inceleme sayfaları için): [pos] noktasından [yaw] yönüne yatay bakar.
+  factory Camera.look(Vec3 pos, double yaw, double w, double h, {double focalScale = 1.0}) =>
+      Camera._(w, h, pos, math.sin(yaw), math.cos(yaw), h * focalScale, h * 0.5);
+
   factory Camera.forSetup(FreeKickSetup s, double w, double h) {
     final ball = s.ballStart;
     final goal = Vec3(0, 0, s.distance);

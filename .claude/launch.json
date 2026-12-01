@@ -3,9 +3,16 @@
   "configurations": [
     {
       "name": "inkick-web",
-      "runtimeExecutable": "C:\\flutter\\bin\\flutter.bat",
+      "runtimeExecutable": "C:\flutter\bin\flutter.bat",
       "runtimeArgs": ["run", "--release", "-d", "web-server", "--web-port", "8791", "--web-hostname", "localhost"],
       "port": 8791,
+      "autoPort": false
+    },
+    {
+      "name": "scene-deneme",
+      "runtimeExecutable": "C:\flutter\bin\dart.bat",
+      "runtimeArgs": ["run", "tools/serve.dart", "build/web_deneme", "8792"],
+      "port": 8792,
       "autoPort": false
     }
   ]

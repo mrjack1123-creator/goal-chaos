@@ -19,7 +19,7 @@ class FreeKickSetup {
   static const double wallHeight = 1.85;
 
   /// Zürafanın boynu ve başı bu yüksekliğe kadar uzanır (m).
-  static const double giraffeHeight = 3.1;
+  static const double giraffeHeight = 3.35;
 
   /// Topun yana kayması (m); eksi = sol.
   final double ballX;
@@ -37,6 +37,32 @@ class FreeKickSetup {
   /// Boss: barajda zürafa varsa onun sırası (-1 = yok).
   final int giraffeIndex;
 
+  /// Boss: kaleci ayı mı? (İri ve uzun kollu ama geç tepki verir, yavaş uçar.)
+  final bool bearKeeper;
+
+  /// Boss: baraj kertenkele adamlardan mı? (Çok yüksek zıplarlar; zıplayınca altları açılır.)
+  final bool lizardWall;
+
+  /// Kertenkele adamın bacak boyu ölçeği ([buildHuman] boyu; üst gövde [BodyShape.lizard] ile
+  /// uzar, toplam ~2,35 m) ve zıplama hızı (m/sn; ~1,6 m yükselir).
+  static const lizardHeight = 1.93, lizardJump = 5.6;
+
+  /// Boss: kaleci trol mü? (Dev, üst direğe yetişir; çok yavaş ve yere eğilemez.)
+  final bool trollKeeper;
+
+  /// Trolün yeteneği: geç tepki, çok yavaş, yana yatamaz, eli 1 m'nin altına inmez.
+  static const trollSkill = KeeperSkill(
+      reaction: 0.42, diveSpeed: 3.0, maxDive: 1.1, handSpeed: 6, read: 0.35, catchSpeed: 22, maxRoll: 0.5, minHandY: 1.0);
+
+  /// Boss: kaleci timsah mı? (Yerde yatar: alçak topları keser, doksanlar açık.)
+  final bool crocKeeper;
+
+  /// Timsahın yeteneği: hızlı kayar, geniş alan; tutabileceği top yavaş olmalı.
+  static const crocSkill = KeeperSkill(reaction: 0.28, diveSpeed: 4.6, maxDive: 2.3, read: 0.3, catchSpeed: 14);
+
+  /// Ayının yeteneği: geç tepki, yavaş dalış, falsoyu az okur (tasarım 4.6).
+  static const bearSkill = KeeperSkill(reaction: 0.46, diveSpeed: 4.1, maxDive: 1.3, handSpeed: 7, read: 0.15, catchSpeed: 24);
+
   const FreeKickSetup({
     required this.ballX,
     required this.distance,
@@ -46,6 +72,10 @@ class FreeKickSetup {
     this.keeper = const KeeperSkill(),
     this.wallJumps = true,
     this.giraffeIndex = -1,
+    this.bearKeeper = false,
+    this.crocKeeper = false,
+    this.lizardWall = false,
+    this.trollKeeper = false,
   });
 
   bool get hasGiraffe => giraffeIndex >= 0 && giraffeIndex < wallCount;
@@ -65,6 +95,10 @@ class FreeKickSetup {
     KeeperSkill keeper = const KeeperSkill(),
     bool wallJumps = true,
     bool giraffe = false,
+    bool bear = false,
+    bool croc = false,
+    bool lizards = false,
+    bool troll = false,
   }) {
     final side = ballX <= 0 ? -1.0 : 1.0;
     final nearPost = side * goalHalfWidth;
@@ -76,8 +110,13 @@ class FreeKickSetup {
       wallCount: wallCount,
       wallX: wallX,
       wind: wind,
-      keeper: keeper,
-      wallJumps: wallJumps,
+      keeper: troll ? trollSkill : (bear ? bearSkill : (croc ? crocSkill : keeper)),
+      bearKeeper: bear,
+      crocKeeper: croc,
+      lizardWall: lizards,
+      trollKeeper: troll,
+      // Kertenkeleler her zaman zıplar (zayıf yanları da bu: altları açılır).
+      wallJumps: lizards || wallJumps,
       // Zürafa barajın kaleye en yakın (iç) ucunda durur: üstten aşırtmayı keser.
       giraffeIndex: giraffe ? (side < 0 ? wallCount - 1 : 0) : -1,
     );
@@ -157,13 +196,19 @@ class FlightSim {
   FlightSim(this.setup, [Shot? shot])
       : ball = BallState(pos: setup.ballStart, vel: Vec3.zero),
         posts = _posts(setup.distance) {
-    keeper = Keeper(
-      skill: setup.keeper,
-      homeX: Keeper.bisectorX(setup.ballX, setup.distance, FreeKickSetup.goalHalfWidth,
-          setup.distance - 0.45,
-          wall: setup.wallCount > 0),
-      z: setup.distance - 0.45,
-    );
+    final keeperX = Keeper.bisectorX(setup.ballX, setup.distance, FreeKickSetup.goalHalfWidth,
+        setup.distance - 0.45,
+        wall: setup.wallCount > 0);
+    keeper = setup.crocKeeper
+        // Timsahın başı uzak direğe doğru (falsolu şutlar çoğunlukla oraya gider).
+        ? CrocKeeper(skill: setup.keeper, homeX: keeperX, z: setup.distance - 0.45, dir: setup.ballX <= 0 ? 1 : -1)
+        : Keeper(
+            skill: setup.keeper,
+            homeX: keeperX,
+            z: setup.distance - 0.45,
+            shape: setup.trollKeeper ? BodyShape.troll : (setup.bearKeeper ? BodyShape.bear : BodyShape.human),
+            height: setup.trollKeeper ? 2.69 : 1.88,
+          );
     for (var i = 0; i < setup.wallCount; i++) {
       wall.add(Body());
     }
@@ -281,13 +326,14 @@ class FlightSim {
       const elbows = [0.0, 0.04, 0.02, -0.02, 0.05];
       const sadStyles = [ArmStyle.head, ArmStyle.hips, ArmStyle.knees, ArmStyle.head, ArmStyle.hips];
       const happyStyles = [ArmStyle.up, ArmStyle.fist, ArmStyle.up, ArmStyle.fist, ArmStyle.up];
-      final jumpV = 2.1 + 0.25 * ((i * 37) % 3);
+      final jumpV = setup.lizardWall ? FreeKickSetup.lizardJump + 0.15 * (i % 2) : 2.1 + 0.25 * ((i * 37) % 3);
       // Tepki sırayla gelir: önce biri, sonra öbürleri (robot gibi aynı anda değil).
       final reacted = _outcomeAt == null || time - _outcomeAt! > 0.08 + 0.13 * ((i * 3) % 5);
       final p = (pose == WallPose.despair || pose == WallPose.cheer) && !reacted ? WallPose.idle : pose;
       var lift = 0.0;
       if (kicked && setup.wallJumps && i != setup.giraffeIndex) {
-        final tj = t - (0.12 + delays[i % 5]);
+        // Kertenkeleler vuruşla neredeyse aynı anda sıçrar (çevik): top geldiğinde havadadır.
+        final tj = t - (setup.lizardWall ? 0.3 * delays[i % 5] : 0.12 + delays[i % 5]);
         if (tj > 0) lift = math.max(0, jumpV * tj - 0.5 * BallPhysics.g * tj * tj);
       }
       if (p == WallPose.cheer) lift = (0.12 + 0.05 * (i % 2)) * math.sin(time * (7.5 + i * 0.6) + phase).abs();
@@ -338,7 +384,9 @@ class FlightSim {
             WallPose.idle => 0,
           },
           eyes: p == WallPose.flinch ? 0.55 : (p == WallPose.cheer ? 1.15 : 1),
-        ), height: FreeKickSetup.wallPlayerHeight(i));
+        ),
+            height: setup.lizardWall ? FreeKickSetup.lizardHeight : FreeKickSetup.wallPlayerHeight(i),
+            shape: setup.lizardWall ? BodyShape.lizard : BodyShape.human);
       }
       wall[i].setPose(bones, h);
     }

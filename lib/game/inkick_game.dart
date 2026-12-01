@@ -12,6 +12,7 @@ import '../physics/ball.dart';
 import '../physics/body.dart';
 import '../physics/camera.dart';
 import '../physics/free_kick.dart';
+import '../physics/keeper.dart' show CrocKeeper;
 import '../physics/kicker.dart';
 import '../physics/shot_fitter.dart';
 import '../physics/vec3.dart';
@@ -21,6 +22,7 @@ import 'kits.dart';
 import 'projector.dart';
 import 'body_mesh.dart';
 import 'scene3d.dart';
+import 'scene_people.dart';
 import 'scoring.dart';
 import 'sketch.dart';
 import 'stadium.dart';
@@ -61,6 +63,9 @@ class InkickGame extends FlameGame {
 
   /// Vuruş yapıldıysa dünya, yapılmadıysa null.
   FlightSim? get sim => pitch.kicked ? pitch : null;
+
+  /// Hazır insan modeliyle 3B oyuncular, top ve direkler (yüklenemezse null: eski çizim).
+  ScenePeople? people;
 
   /// Çim ve zürafa postu dokuları (açılışta bir kez üretilir).
   Image? grass;
@@ -105,8 +110,15 @@ class InkickGame extends FlameGame {
 
   /// Kaçıncı frikik noktası; her 5.si boss (troll zürafa).
   int spot = 0;
-  bool get bossKick => setup.hasGiraffe;
+  bool get bossKick => setup.hasGiraffe || setup.bearKeeper || setup.crocKeeper || setup.lizardWall || setup.trollKeeper;
   double bossIntroAt = -10;
+
+  /// Zürafa ipucu kartı daha önce gösterildi mi (yalnızca ilk karşılaşmada çıkar; cihazda saklanır).
+  bool giraffeHintSeen = false, bearHintSeen = false, crocHintSeen = false, lizardHintSeen = false;
+  bool trollHintSeen = false;
+
+  /// Bu boss girişinde ipucu kartı gösterilsin mi?
+  bool showBossHint = false;
 
   /// Ekran sarsıntısının şiddeti (piksel); hızla söner.
   double shake = 0;
@@ -146,11 +158,38 @@ class InkickGame extends FlameGame {
     await Sound.load();
     giraffeHide = await makeGiraffeTexture();
     BodyMesh.warmUp();
+    // Adres sonuna ?eski=1 eklenirse eski (kapsül) çizimle açılır: karşılaştırma için.
+    if (!(kIsWeb && Uri.base.queryParameters['eski'] == '1')) {
+      try {
+        people = await ScenePeople.load();
+        _preparePeople();
+      } catch (e) {
+        people = null; // bu cihazda 3B çizim yok: eski çizim
+      }
+    }
+    // Geliştirme: ?boss=1 zürafa, 2 ayı, 3 timsah, 4 kertenkeleler, 5 trol: oyun doğrudan o boss'la açılır.
+    final bossParam = kIsWeb ? Uri.base.queryParameters['boss'] : null;
+    if (const ['1', '2', '3', '4', '5'].contains(bossParam)) {
+      spot = switch (bossParam) { '1' => 3, '4' => 8, '3' => 13, '5' => 23, _ => 18 }; // zürafa, kertenkele, timsah, trol, ayı
+      _nextKick(newSpot: true);
+    }
     add(StadiumBackdrop());
     add(PitchView());
     add(celebration = Celebration());
     add(Hud());
     add(banner = HypeBanner());
+  }
+
+  /// Oyuncuların dokularını arka planda hazırlar (hazır olana dek eski çizim görünür).
+  void _preparePeople() {
+    final p = people;
+    if (p == null) return;
+    p.prepare('kicker', Look.kickerLook, texSize: 1024, number: 10);
+    p.prepare('keeper', keeperLook, number: 1);
+    const wallNumbers = [4, 6, 8, 5, 3, 14];
+    for (var i = 0; i < wallLooks.length; i++) {
+      p.prepare('wall$i', wallLooks[i], number: wallNumbers[i % wallNumbers.length]);
+    }
   }
 
   @override
@@ -190,17 +229,50 @@ class InkickGame extends FlameGame {
     if (newSpot) {
       spot++;
       final boss = spot % 5 == 4;
+      // Boss sırası (tasarım 4.6): zürafa, kertenkeleler, timsah, ayı, trol (kertenkele barajıyla).
+      final kind = (spot ~/ 5) % 5; // 0 zürafa, 1 kertenkeleler, 2 timsah, 3 ayı, 4 trol + kertenkeleler
+      final troll = boss && kind == 4;
+      final lizards = boss && (kind == 1 || troll); // son sınav: trol kertenkele barajıyla gelir
+      final croc = boss && kind == 2;
+      final bear = boss && kind == 3;
+      final giraffe = boss && kind == 0;
       setup = FreeKickSetup.standard(
         ballX: (_rng.nextDouble() * 12 - 6),
         distance: 18 + _rng.nextDouble() * 9,
-        wallCount: boss ? 4 : 3 + _rng.nextInt(3),
-        giraffe: boss,
+        wallCount: giraffe ? 1 : (lizards ? 4 : 3 + _rng.nextInt(3)), // boss zürafa tek başına baraj (tasarım 4.6)
+        giraffe: giraffe,
+        bear: bear,
+        croc: croc,
+        lizards: lizards,
+        troll: troll,
       );
-      if (boss) bossIntroAt = clock;
+      if (boss) {
+        bossIntroAt = clock;
+        showBossHint = setup.trollKeeper
+            ? !trollHintSeen
+            : setup.lizardWall
+            ? !lizardHintSeen
+            : (setup.crocKeeper ? !crocHintSeen : (setup.bearKeeper ? !bearHintSeen : !giraffeHintSeen));
+        if (showBossHint) {
+          if (setup.trollKeeper) {
+            trollHintSeen = true;
+          } else if (setup.lizardWall) {
+            lizardHintSeen = true;
+          } else if (setup.crocKeeper) {
+            crocHintSeen = true;
+          } else if (setup.bearKeeper) {
+            bearHintSeen = true;
+          } else {
+            giraffeHintSeen = true;
+          }
+          saveProgress();
+        }
+      }
       wallKit = Kit.samples[_rng.nextInt(Kit.samples.length)];
       teamSeed = 1 + _rng.nextInt(1 << 20);
       wallLooks = _peopleFor(teamSeed, wallKit);
       keeperLook = Look.person(teamSeed * 31 + 97, Kit.keeper, keeper: true);
+      _preparePeople();
       camera3d = Camera.forSetup(setup, size.x, size.y);
     }
     pitch = FlightSim(setup);
@@ -281,8 +353,8 @@ class InkickGame extends FlameGame {
       _burst = 0.55 + 0.45 * math.min(1, report.total / 450);
       banner.show(report, hypeFrom: before, hypeTo: hype);
       adrenaline = math.min(1, adrenaline + Scoring.adrenalineGain(report.total));
-      shake = (s.topCorner || setup.hasGiraffe || powerShot) ? 14 : 8;
-      celebration.goal(big: s.topCorner || streak >= 3 || setup.hasGiraffe);
+      shake = (s.topCorner || bossKick || powerShot) ? 14 : 8;
+      celebration.goal(big: s.topCorner || streak >= 3 || bossKick);
     } else {
       streak = 0;
       hype *= 0.6;
@@ -346,6 +418,11 @@ class InkickGame extends FlameGame {
       ballDesign = (p.getInt('ballDesign') ?? 0).clamp(0, BallDesign.all.length - 1);
       if (!ballUnlocked(ballDesign)) ballDesign = 0;
       Sound.muted = p.getBool('muted') ?? false;
+      giraffeHintSeen = p.getBool('ipucuZurafa') ?? false;
+      bearHintSeen = p.getBool('ipucuAyi') ?? false;
+      crocHintSeen = p.getBool('ipucuTimsah') ?? false;
+      lizardHintSeen = p.getBool('ipucuKertenkele') ?? false;
+      trollHintSeen = p.getBool('ipucuTrol') ?? false;
     } catch (_) {}
     for (var i = 0; i < BallDesign.all.length; i++) {
       if (ballUnlocked(i)) _unlockedSeen = i;
@@ -359,6 +436,11 @@ class InkickGame extends FlameGame {
       await p.setInt('bestScore', bestScore);
       await p.setInt('ballDesign', ballDesign);
       await p.setBool('muted', Sound.muted);
+      await p.setBool('ipucuZurafa', giraffeHintSeen);
+      await p.setBool('ipucuAyi', bearHintSeen);
+      await p.setBool('ipucuTimsah', crocHintSeen);
+      await p.setBool('ipucuKertenkele', lizardHintSeen);
+      await p.setBool('ipucuTrol', trollHintSeen);
     } catch (_) {}
   }
 
@@ -370,6 +452,8 @@ class InkickGame extends FlameGame {
   void closeMenu() {
     menuOpen = false;
     overlays.remove('menu');
+    // Boss girişi menü kapalıyken başlasın (menünün arkasında kaybolmasın).
+    if (bossKick && phase == Phase.aiming && (shots == 0 || clock - bossIntroAt < 5)) bossIntroAt = clock;
     Sound.unlock();
   }
 
@@ -483,21 +567,75 @@ class PitchView extends PositionComponent
     _drawTrail(canvas, pr);
 
     // 3) 3B modeller: direkler, kaleci, baraj, top. Hepsi birlikte derinliğe göre sıralanır.
-    drawPosts(r3, [for (var i = 0; i < w.posts.length; i++) _wobbled(w, i)]);
-    drawHuman(r3, w.keeper.body.bones, game.keeperLook);
-    drawHuman(r3, game.kicker.body.bones, Look.kickerLook);
+    // Hazır modeller (people) varsa insanlar, top ve direkler 3B sahnede çizilir; kişinin
+    // dokusu henüz hazır değilse o kişi eski çizimle görünür.
+    final people = game.people;
+    final posts = [for (var i = 0; i < w.posts.length; i++) _wobbled(w, i)];
+    final fire = game.adrenalineReady || (game.powerShot && game.phase == Phase.flying);
+    void human(String slot, List<Bone> bones, Look look) {
+      if (people == null || !people.show(slot, bones)) drawHuman(r3, bones, look);
+    }
+
+    if (people == null) drawPosts(r3, posts);
+    final kp = w.keeper;
+    if (kp is CrocKeeper) {
+      if (people == null || !people.croc(kp.pelvis, kp.dir, kp.lift, kp.mouth, math.sin(game.clock * 1.1))) {
+        for (final b in kp.body.bones) {
+          r3.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4E6B3A), gloss: 0.3);
+        }
+      }
+    } else if (setup.trollKeeper) {
+      if (people == null || !people.troll(w.keeper.body.bones)) drawHuman(r3, w.keeper.body.bones, game.keeperLook);
+    } else if (setup.bearKeeper) {
+      if (people == null || !people.bear(w.keeper.body.bones)) drawHuman(r3, w.keeper.body.bones, game.keeperLook);
+    } else {
+      human('keeper', w.keeper.body.bones, game.keeperLook);
+    }
+    human('kicker', game.kicker.body.bones, Look.kickerLook);
     for (var i = 0; i < w.wall.length; i++) {
       if (i == setup.giraffeIndex) {
-        drawGiraffe(r3, w.wall[i].bones, game.wallKit, hide: game.giraffeHide);
+        if (people == null || !people.giraffe(w.wall[i].bones)) {
+          drawGiraffe(r3, w.wall[i].bones, game.wallKit, hide: game.giraffeHide);
+        }
       } else {
-        drawHuman(r3, w.wall[i].bones, game.wallLooks[i % game.wallLooks.length]);
+        final li = i % game.wallLooks.length;
+        if (setup.lizardWall) {
+          if (people == null || !people.lizard(i, w.wall[i].bones)) drawHuman(r3, w.wall[i].bones, game.wallLooks[li]);
+        } else {
+          human('wall$li', w.wall[i].bones, game.wallLooks[li]);
+        }
       }
     }
-    final fire = game.adrenalineReady || (game.powerShot && game.phase == Phase.flying);
-    drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle,
-        fire: fire, design: BallDesign.all[game.ballDesign]);
+    if (people == null) {
+      drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle,
+          fire: fire, design: BallDesign.all[game.ballDesign]);
+    }
     canvas.restore();
     _flush3D(canvas, r3);
+    if (people != null) {
+      people.posts(posts);
+      people.ball(w.ball.pos, w.spinAngle, w.rollAngle, BallDesign.all[game.ballDesign], game.ballDesign,
+          fire: fire);
+      canvas.save();
+      game.applyZoom(canvas);
+      people.render(canvas, cam);
+      // Geliştirme: ?fizik=1 ile boss'un çarpışma kemikleri modelin üstüne çizilir.
+      if (kIsWeb && Uri.base.queryParameters['fizik'] == '1' && (setup.hasGiraffe || setup.bearKeeper || setup.crocKeeper || setup.lizardWall || setup.trollKeeper)) {
+        final paint = Paint()
+          ..color = const Color(0xAAFF00FF)
+          ..strokeCap = StrokeCap.round;
+        final shown = setup.lizardWall
+            ? [for (final b in w.wall) ...b.bones, if (setup.trollKeeper) ...w.keeper.body.bones]
+            : (setup.hasGiraffe ? w.wall[setup.giraffeIndex].bones : w.keeper.body.bones);
+        for (final b in shown) {
+          if (b.cosmetic) continue;
+          final pa = cam.project(b.a), pb = cam.project(b.b);
+          final px = cam.project(b.a + Vec3(b.r, 0, 0)).dx - pa.dx;
+          canvas.drawLine(pa, pb, paint..strokeWidth = math.max(1.5, px.abs() * 2));
+        }
+      }
+      canvas.restore();
+    }
     canvas.save();
     game.applyZoom(canvas);
     if (fire) _drawFireGlow(canvas, pr, w.ball.pos);
@@ -949,10 +1087,11 @@ class Hud extends Component with HasGameReference<InkickGame> {
       tp.render(canvas, game.toast!, Vector2(r.center.dx, r.center.dy), anchor: Anchor.center);
     }
 
-    // Boss girişi: "BOSS · TROLL ZÜRAFA BARAJDA!"
+    // Boss girişi: "BOSS · ZÜRAFA BARAJDA!" (ilk karşılaşmada altında ipucu, daha uzun kalır).
     final since = game.clock - game.bossIntroAt;
-    if (game.bossKick && game.phase == Phase.aiming && since < 2.4) {
-      final a = since < 0.2 ? since / 0.2 : (since > 2.0 ? (2.4 - since) / 0.4 : 1.0);
+    final introLen = game.showBossHint ? 4.4 : 2.4;
+    if (game.bossKick && game.phase == Phase.aiming && since < introLen) {
+      final a = since < 0.2 ? since / 0.2 : (since > introLen - 0.4 ? (introLen - since) / 0.4 : 1.0);
       final y = s.y * 0.5;
       canvas.drawRect(Rect.fromLTWH(0, y - 44, s.x, 88),
           Paint()..color = Color.fromRGBO(120, 0, 40, 0.75 * a));
@@ -967,7 +1106,13 @@ class Hud extends Component with HasGameReference<InkickGame> {
             color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
       );
       boss.render(canvas, 'BOSS', Vector2(s.x / 2, y - 18), anchor: Anchor.center);
-      const title = 'TROLL ZÜRAFA BARAJDA!';
+      final title = game.setup.trollKeeper
+          ? 'SON SINAV: TROL KALEDE!'
+          : game.setup.lizardWall
+          ? 'KERTENKELELER BARAJDA!'
+          : game.setup.crocKeeper
+          ? 'TİMSAH KALEDE!'
+          : (game.setup.bearKeeper ? 'AYI KALEDE!' : 'ZÜRAFA BARAJDA!');
       final tw = name.getLineMetrics(title).width;
       canvas.save();
       canvas.translate(s.x / 2, y + 14);
@@ -975,6 +1120,26 @@ class Hud extends Component with HasGameReference<InkickGame> {
       canvas.scale(fit);
       name.render(canvas, title, Vector2.zero(), anchor: Anchor.center);
       canvas.restore();
+      if (game.showBossHint) {
+        // İpucu kartı: boss'un zayıf yanı (tasarım 4.6).
+        final hint = game.setup.trollKeeper
+            ? 'İPUCU: Eğilemez. Alt köşelere vur!'
+            : game.setup.lizardWall
+            ? 'İPUCU: Çok yüksek zıplarlar. Yerden sert vur!'
+            : game.setup.crocKeeper
+            ? 'İPUCU: Yerdeki topu yer. Doksanlara vur!'
+            : game.setup.bearKeeper
+            ? 'İPUCU: Geç uzanır. Çok falsolu vur!'
+            : 'İPUCU: Bacak arası ve iki yanı boş!';
+        final hp = TextPaint(
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
+        );
+        final hw = hp.getLineMetrics(hint).width;
+        final card = Rect.fromCenter(center: Offset(s.x / 2, y + 66), width: hw + 28, height: 34);
+        canvas.drawRRect(RRect.fromRectAndRadius(card, const Radius.circular(17)),
+            Paint()..color = Color.fromRGBO(20, 10, 40, 0.85 * a));
+        hp.render(canvas, hint, Vector2(card.center.dx, card.center.dy), anchor: Anchor.center);
+      }
     }
 
     final sim = game.sim;

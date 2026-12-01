@@ -142,6 +142,39 @@ Her bölümün bir görevi vardır, örneğin:
 - **Stadyumlar:** Açılan stadyumlar Antrenman ve Günün Frikiği'nde de seçilebilir.
 - **Kupa rafı:** Başarımlar (ör. "10 doksan", "rüzgâra karşı 5 gol"). Hepsi cihazda tutulur, Game Center yok.
 
+### 4.6 Boss'lar (v0.8, onaylandı)
+
+Her boss oyuncuya **yeni bir vuruş** öğretir: bir şeyi zorlaştırır ama **gözle görülen bir zayıf yanı** vardır. "İmkânsız" değil, "çözülecek bulmaca" hissi.
+
+| Boss | Görevi | Zorlaştırdığı | Zayıf yanı | Öğrettiği |
+|---|---|---|---|---|
+| Zürafa | Tek başına baraj | Uzun boynu üstten aşırtmayı keser | Bacak arası ve iki yanı boş, geç zıplar | Barajın yanından falsoyla dolandırmak |
+| Kertenkele adamlar | 4 kişilik baraj (~2,35 m) | Vuruşla birlikte ~1,6 m zıplarlar, üstten geçmek neredeyse imkânsız | Zıplayınca altları açılır | Yerden sert vuruş |
+| Timsah | Kaleci, **yerde yatar** (senin isteğinle değişti) | Kale çizgisi boyunca kayar; gövdesi ve kuyruğu yerden giden topları keser, alçak topa başını kaldırıp ağzıyla uzanır (en çok ~1,3 m) | Yukarıya yetişemez | Doksanlara (üst köşelere) vurmak |
+| Ayı | Kaleci | Arka ayakları üstünde ~2,5 m, kaleyi çok kapatır, uzun kollar | Geç tepki verir (0,46 sn), yavaş uçar, falsoyu az okur | Çok falsolu, son anda dönen top |
+| Trol | Son boss, kaleci | ~2,8 m, üst direğe yetişir | Çok yavaş, en çok ~30° yatar, eli 1 m'nin altına inmez | Alt köşelere vurmak |
+
+Trol, son karşılaşmada kertenkele barajıyla birlikte gelir ("son sınav").
+
+- **Nerede çıkarlar:**
+  - Şimdiki sonsuz oyunda her 5. frikik bir boss: 5. zürafa, 10. kertenkeleler, 15. timsah, 20. ayı, 25. trol; sonra rastgele. (Uygulanan: beşi de bu sırayla; 25. frikikte trol kertenkele barajıyla gelir. Sonrası "rastgele" değil, aynı sıra tekrar eder.)
+  - Meydan Okumalar'da her stadyumun 6. ve 12. bölümü:
+    - Mahalle Sahası: zürafa, timsah.
+    - Sahil Stadı: kertenkeleler, ayı.
+    - Gün Batımı Arenası: rüzgârlı zürafa; ayı ile kertenkeleler birlikte.
+    - Gece Işıkları: timsah; 12. bölümde trol ile kertenkeleler.
+  - Sezon modunda final maçının kalecisi bir boss.
+- **Adil ve eğlenceli:**
+  - Boss ilk kez gelince kısa bir ipucu kartı çıkar (ör. "Zürafanın bacak arası boş!").
+  - Boss büyük bir yazı ve kendi sesiyle girer: kükreme, tıslama, homurdanma. Sesler kodla üretilir.
+  - Gol yiyince komik bir tepki verir: ayı yere oturur, timsah ağzını kapatır, zürafa başını sallar.
+- **Dürüst çarpışma:** Her boss'un içinde fizik kemikleri vardır. Top yalnızca gerçekten değerse kurtarılmış sayılır (3. bölümdeki "tek dünya" kuralı).
+- **Modeller:** Hazır, gerçekçi modeller (CC BY 4.0, Sketchfab; ayrıntılar `LISANSLAR.md`'de).
+  - Silahlar (trolün sopası, kertenkele adamın kılıcı) kaldırılır.
+  - Dokular küçültülür; beş modelin toplamı ~10 MB'ı geçmez.
+  - CC BY lisansı yüzünden Ayarlar'da bir **Emeği geçenler** sayfası olur.
+- **Yapım sırası:** ① Zürafa (eski Canvas zürafanın yerine) → ② Ayı → ③ Timsah → ④ Kertenkeleler → ⑤ Trol. Her biri yakın çekim görüntülerle onaya sunulur.
+
 ## 5. Ekranlar
 
 1. **Açılış:** Doğrudan uygulamanın kendi gökyüzü renginde açılır (beyaz flaş yok), sonra ana menü gelir.
@@ -173,7 +206,8 @@ Uygulamada hiçbir yerde "beta / test / placeholder" yazısı olmaz. Her düğme
 
 *(v0.1'deki elle çizilmiş defter stili, senin isteğinle bırakıldı.)*
 
-- Her şey kodla (Flame + Canvas) çizilir: renk geçişleri (gradyan), ışık, gölge, parlama. Hazır görsel paketi ya da yapay zekâyla üretilmiş görsel kullanılmaz; lisans sorunu olmaz ve uygulama küçük kalır.
+- Saha, stadyum, kale, file ve efektler kodla (Flame + Canvas) çizilir: renk geçişleri (gradyan), ışık, gölge, parlama. Yapay zekâyla üretilmiş görsel kullanılmaz.
+- **İstisna (senin isteğinle):** Oyuncuların vücudu, saçları ve sakalları hazır, ücretsiz bir insan modelinden gelir (Quaternius "Universal Base Characters", CC0, yani kamu malı; atıf gerekmez ama `LISANSLAR.md`'de yazar). Forma, şort, çorap ve krampon renkleri oyunda kodla boyanır. Modeller `flutter_scene` paketiyle (Flutter GPU) gerçek 3B çizilir; hareketler (koşu, vuruş, plonjon, baraj zıplaması) oyunun kendi fiziğinden gelir.
 - **Saha:** Perspektifli, biçilmiş çim şeritleri (açık-koyu yeşil), beyaz saha çizgileri, kale arkasında reklamsız boş panolar.
 - **Stadyum:** Gökyüzü renk geçişi, bulutlar, renkli tribünler ve kalabalık (küçük renkli noktalar), projektör direkleri. Hiçbir gerçek stadyuma benzemez.
 - **Kale:** Gölgeli, yuvarlak beyaz direkler, gerçekçi beyaz file. Gol olunca file dalgalanır.
@@ -217,7 +251,7 @@ Uygulamada hiçbir yerde "beta / test / placeholder" yazısı olmaz. Her düğme
 - Gerçek kulüp, milli takım, oyuncu, forma, logo, stadyum, turnuva veya lig adı ya da çağrışımı yok.
 - Top tasarımları özgün. Klasik siyah beyaz altıgenli top da kullanılmaz, kendi desenlerimizi çizeriz.
 - Kaynak kodda ve metinlerde başka bir oyunun adı geçmez. Gönderimden önce bunu tarayan bir CI kontrolü olur.
-- `LISANSLAR.md`: Fontlar (OFL), Flutter/Flame ve paket lisansları. Sesler ve çizimler "bu projede kodla üretildi" diye belirtilir. Aynı liste uygulamadaki Lisanslar ekranında da görünür.
+- `LISANSLAR.md`: Fontlar (OFL), Flutter/Flame ve paket lisansları. Oyuncu modeli ve saçlar: Quaternius, CC0. Sesler ve çizimler "bu projede kodla üretildi" diye belirtilir. Aynı liste uygulamadaki Lisanslar ekranında da görünür.
 
 ## 11. Yol haritası (onaydan sonra)
 

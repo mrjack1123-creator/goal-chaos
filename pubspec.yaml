@@ -41,6 +41,8 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_localizations:
     sdk: flutter
+  flutter_scene: ^0.24.6
+  vector_math: ^2.4.4
 
 dev_dependencies:
   flutter_test:
@@ -65,6 +67,25 @@ flutter:
   uses-material-design: true
   assets:
     - assets/audio/
+    - assets/models/player_male_kitmask.bin
+    - assets/models/skin_male_dark.png
+    - assets/models/skin_male_light.png
+    - assets/models/hair/
+    - flutter_scene_generated/
+    - path: flutter_scene_generated/metal_ios/
+      platforms:
+        - ios
+    - path: flutter_scene_generated/metal_desktop/
+      platforms:
+        - macos
+    - path: flutter_scene_generated/opengl_es_vulkan/
+      platforms:
+        - android
+        - linux
+        - windows
+    - path: flutter_scene_generated/opengl_es/
+      platforms:
+        - web
 
   # To add assets to your application, add an assets section, like this:
   # assets:

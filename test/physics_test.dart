@@ -304,6 +304,71 @@ void main() {
       expect(run(boss, shot), Outcome.wall);
     });
 
+    test('ayı kaleci iri (~2,5 m) ve insandan geniş; ama geç tepki verir', () {
+      double top(List<Bone> b) =>
+          b.where((x) => !x.cosmetic).map((x) => math.max(x.a.y + x.r, x.b.y + x.rb)).reduce(math.max);
+      double width(List<Bone> b) =>
+          b.where((x) => !x.cosmetic).map((x) => math.max(x.a.x.abs() + x.r, x.b.x.abs() + x.rb)).reduce(math.max);
+      final human = Keeper(skill: const KeeperSkill(), homeX: 0, z: 21.5);
+      final bear = Keeper(skill: FreeKickSetup.bearSkill, homeX: 0, z: 21.5, shape: BodyShape.bear);
+      human.idle(0, 1 / 60);
+      bear.idle(0, 1 / 60);
+      expect(top(bear.body.bones), inInclusiveRange(2.3, 2.6));
+      expect(width(bear.body.bones), greaterThan(width(human.body.bones) * 1.2));
+      expect(FreeKickSetup.bearSkill.reaction, greaterThan(const KeeperSkill().reaction));
+      // Ayılı frikik: kaleci ayı vücuduyla kurulur.
+      final sim = FlightSim(FreeKickSetup.standard(bear: true));
+      expect(sim.keeper.shape, BodyShape.bear);
+    });
+
+    test('timsah kaleci yerden giden topu keser, doksanlar açıktır', () {
+      final croc = FreeKickSetup.standard(ballX: 0, wallCount: 0, croc: true);
+      expect(FlightSim(croc).keeper, isA<CrocKeeper>());
+      var lowSaved = 0, highGoals = 0;
+      for (final x in [-2.5, -1.5, 1.5, 2.5]) {
+        // Yerden, köşeye doğru sert vuruş: timsah kayar ve keser.
+        final low = ShotFitter.aimAt(croc, Vec3(x, 0.3, 22));
+        if (run(croc, low) != Outcome.goal) lowSaved++;
+        // Üst köşe (doksan): timsah yetişemez.
+        final high = ShotFitter.aimAt(croc, Vec3(x.sign * 3.3, 2.15, 22));
+        if (run(croc, high) == Outcome.goal) highGoals++;
+      }
+      expect(lowSaved, greaterThanOrEqualTo(3));
+      expect(highGoals, greaterThanOrEqualTo(3));
+    });
+
+    test('kertenkele barajı üstten aşırtmayı keser, yerden giden top altından geçer', () {
+      final normal = FreeKickSetup.standard(ballX: 0, wallCount: 4);
+      final liz = FreeKickSetup.standard(ballX: 0, wallCount: 4, lizards: true);
+      final wx = liz.wallX * 22 / FreeKickSetup.wallDistance;
+      // Normal barajın üstünden aşan (baraj hizasında ~2,4 m) top: kertenkeleler zıplayıp keser.
+      final lob = ShotFitter.aimAt(normal, Vec3(wx, 2.0, 22));
+      expect((FlightSim(normal, lob)..advance(0.9)).firstTouch, isNot(Touch.wall));
+      expect((FlightSim(liz, lob)..advance(0.9)).firstTouch, Touch.wall);
+      // Yerden sert vuruş: insan barajına çarpar, zıplayan kertenkelelerin altından geçer.
+      final low = ShotFitter.aimAt(normal, Vec3(wx, 0.12, 22), speed: 34);
+      expect((FlightSim(normal, low)..advance(0.9)).firstTouch, Touch.wall);
+      expect((FlightSim(liz, low)..advance(0.9)).firstTouch, isNot(Touch.wall));
+    });
+
+    test('trol kaleci üste yetişir ama alt köşelere eğilemez', () {
+      final troll = FreeKickSetup.standard(ballX: 0, wallCount: 0, troll: true);
+      final k = FlightSim(troll).keeper..idle(0, 1 / 60);
+      final top = k.body.bones.where((b) => !b.cosmetic).map((b) => math.max(b.a.y + b.r, b.b.y + b.rb));
+      expect(top.reduce(math.max), inInclusiveRange(2.6, 3.0));
+      var lowGoals = 0, highSaved = 0;
+      for (final x in [-3.0, -2.6, 2.6, 3.0]) {
+        // Alt köşe: trol yere eğilemez.
+        if (run(troll, ShotFitter.aimAt(troll, Vec3(x, 0.25, 22))) == Outcome.goal) lowGoals++;
+      }
+      for (final x in [-1.6, -1.0, 1.0, 1.6]) {
+        // Üst direğe yakın, ona yakın top: dev boyuyla yetişir.
+        if (run(troll, ShotFitter.aimAt(troll, Vec3(x, 2.2, 22))) != Outcome.goal) highSaved++;
+      }
+      expect(lowGoals, greaterThanOrEqualTo(3));
+      expect(highSaved, greaterThanOrEqualTo(3));
+    });
+
     test('adrenalinli vuruş daha hızlıdır ve yine çizginin ucuna gider', () {
       final setup = FreeKickSetup.standard(wallCount: 0);
       final cam = Camera.forSetup(setup, 375, 812);

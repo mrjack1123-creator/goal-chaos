@@ -127,6 +127,61 @@ class Body {
 }
 
 /// İnsan duruşu. Vücut topa (−z yönüne) bakar.
+/// Vücut orantısı: insan dışı kaleciler (ör. ayı) için üst gövde boyu, omuz genişliği,
+/// kol boyu, kalınlık ve baş büyüklüğü. Bacaklar [buildHuman]'ın boyuyla gelir.
+class BodyShape {
+  /// Kalçanın üstündeki her şeyin dikey boyu (1: insan).
+  final double upper;
+
+  /// Omuz ve üst gövde genişliği.
+  final double width;
+
+  /// Kol boyu.
+  final double arm;
+
+  /// Gövde, kol ve bacak kalınlığı.
+  final double girth;
+
+  /// Baş büyüklüğü.
+  final double head;
+
+  /// Yüzün önündeki burun (m; 0: yok). Ayının uzun burnu: çarpışır.
+  final double snout;
+
+  /// Kalça genişliği (bacaklar arası).
+  final double hips;
+
+  const BodyShape({
+    this.upper = 1,
+    this.width = 1,
+    this.arm = 1,
+    this.girth = 1,
+    this.head = 1,
+    this.snout = 0,
+    this.hips = 1,
+  });
+
+  static const human = BodyShape();
+
+  /// Arka ayakları üstünde duran ayı (~2,3 m): kısa bacak, uzun gövde, uzun ön ayaklar,
+  /// iri baş ve burun. Ölçüler hazır modelden (assets/models/animals/bear.glb).
+  static const bear =
+      BodyShape(upper: 1.85, width: 1.25, arm: 1.45, girth: 1.6, head: 1.6, snout: 0.3, hips: 1.8);
+
+  /// Kertenkele adam (~2,35 m, miğferiyle): uzun gövde ve boyun, geniş zırhlı omuzlar.
+  /// Ölçüler hazır modelden (assets/models/animals/lizardman.glb).
+  static const lizard =
+      BodyShape(upper: 1.68, width: 1.6, arm: 1.25, girth: 1.25, head: 1.4, hips: 1.4);
+
+  /// Trol (~2,8 m): uzun bacaklar, iri gövde, geniş omuzlar. [buildHuman] boyu 2,69 ile.
+  /// Ölçüler hazır modelden (assets/models/animals/troll.glb).
+  static const troll =
+      BodyShape(upper: 1.25, width: 1.77, arm: 1.05, girth: 1.5, head: 1.2, hips: 1.15);
+
+  /// Kalçadan ele uzanma (m, boy ölçeği hariç): dalışta gövde bu kadar geride kalır.
+  double get reach => 0.47 * upper + 0.62 * arm + 0.11;
+}
+
 class HumanPose {
   /// Leğen kemiğinin dünya konumu.
   final Vec3 pelvis;
@@ -208,7 +263,7 @@ enum ArmStyle {
 }
 
 /// Bir insanın kemiklerini kurar. [height] boy (m), [keeper] eldivenli kaleci.
-List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) {
+List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false, BodyShape shape = BodyShape.human}) {
   final k = height / 1.85;
   final c = math.cos(p.roll), s = math.sin(p.roll);
   final cy = math.cos(p.yaw), sy = math.sin(p.yaw);
@@ -225,7 +280,11 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
     return Vec3(rx * cy - lz * sy, ry, rx * sy + lz * cy);
   }
 
-  Vec3 w(double x, double y, [double z = 0]) => p.pelvis + local(x, y, z, upper: y > 0.1) * k;
+  // Kalçanın üstü [shape] ile uzar ve genişler.
+  Vec3 w(double x, double y, [double z = 0]) {
+    final up = y > 0.1;
+    return p.pelvis + local(up ? x * shape.width : x, up ? y * shape.upper : y, z, upper: up) * k;
+  }
 
   // Bacaklar: uyluk kalçadan [leg] açısıyla öne/arkaya, incik dizden geriye katlanır.
   final bend = p.crouch;
@@ -233,7 +292,7 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
   (Vec3, Vec3, Vec3) leg(double side, double legA, double kneeA) {
     final thigh = legA + bend * 0.3;
     final shin = thigh - kneeA - bend * 0.6;
-    final hip = Vec3(side * 0.1, -0.02, 0);
+    final hip = Vec3(side * 0.1 * shape.hips, -0.02, 0);
     final knee = hip + swing(thigh, 0.46) + Vec3(side * 0.03, 0, 0);
     final foot = knee + swing(shin, 0.44) + Vec3(side * 0.02, 0, 0);
     final toe = foot + Vec3(0, -0.01, -0.17);
@@ -243,13 +302,13 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
 
   final neck = w(0, 0.5), headC = w(p.headTurn, 0.69), headTop = w(p.headTurn, 0.75);
   final shL = w(-0.21, 0.47), shR = w(0.21, 0.47);
-  final hipL = w(-0.1, -0.02), hipR = w(0.1, -0.02);
+  final hipL = w(-0.1 * shape.hips, -0.02), hipR = w(0.1 * shape.hips, -0.02);
   final (kneeL, footL, toeL) = leg(-1, p.legL, p.kneeL);
   final (kneeR, footR, toeR) = leg(1, p.legR, p.kneeR);
 
   (Vec3, Vec3) arm(Vec3 sh, Vec3? target, double side) {
     if (target != null) {
-      final armLen = 0.62 * k;
+      final armLen = 0.62 * k * shape.arm;
       final d = target - sh;
       final l = d.length;
       final hand = l <= armLen || l < 1e-9 ? target : sh + d * (armLen / l);
@@ -276,27 +335,31 @@ List<Bone> buildHuman(HumanPose p, {double height = 1.85, bool keeper = false}) 
   final handR0 = keeper ? 0.085 : 0.048;
 
   final ht = p.headTurn;
+  final g = shape.girth, gh = shape.head, ga = 1 + (shape.girth - 1) * 0.8;
   final bones = <Bone>[
     // Gövde: belde ince, göğüste geniş, önden arkaya yassı.
-    Bone(w(0, 0.05), w(0, 0.36), 0.125 * k, Part.torso, rb: 0.165 * k, flat: 0.62),
-    Bone(neck, w(0, 0.6), 0.056 * k, Part.neck, rb: 0.05 * k),
+    Bone(w(0, 0.05), w(0, 0.36), 0.125 * k * g, Part.torso, rb: 0.165 * k * g, flat: 0.62),
+    Bone(neck, w(0, 0.6), 0.056 * k * g, Part.neck, rb: 0.05 * k * g),
     // Baş: hafif yumurta biçimli.
-    Bone(headC, headTop, 0.108 * k, Part.head, flat: 0.95),
-    Bone(shL, elL, 0.062 * k, Part.upperArm, rb: 0.05 * k),
-    Bone(elL, haL, 0.05 * k, Part.forearm, rb: 0.038 * k),
-    Bone(haL, haL, handR0 * k, Part.hand),
-    Bone(shR, elR, 0.062 * k, Part.upperArm, rb: 0.05 * k),
-    Bone(elR, haR, 0.05 * k, Part.forearm, rb: 0.038 * k),
-    Bone(haR, haR, handR0 * k, Part.hand),
-    Bone(hipL, kneeL, 0.096 * k, Part.thigh, rb: 0.064 * k, flat: 0.92),
-    Bone(kneeL, footL, 0.064 * k, Part.shin, rb: 0.04 * k),
+    Bone(headC, headTop, 0.108 * k * gh, Part.head, flat: 0.95),
+    Bone(shL, elL, 0.062 * k * ga, Part.upperArm, rb: 0.05 * k * ga),
+    Bone(elL, haL, 0.05 * k * ga, Part.forearm, rb: 0.038 * k * ga),
+    Bone(haL, haL, handR0 * k * ga, Part.hand),
+    Bone(shR, elR, 0.062 * k * ga, Part.upperArm, rb: 0.05 * k * ga),
+    Bone(elR, haR, 0.05 * k * ga, Part.forearm, rb: 0.038 * k * ga),
+    Bone(haR, haR, handR0 * k * ga, Part.hand),
+    Bone(hipL, kneeL, 0.096 * k * g, Part.thigh, rb: 0.064 * k * g, flat: 0.92),
+    Bone(kneeL, footL, 0.064 * k * g, Part.shin, rb: 0.04 * k * g),
     Bone(footL, toeL, 0.055 * k, Part.foot, rb: 0.045 * k),
-    Bone(hipR, kneeR, 0.096 * k, Part.thigh, rb: 0.064 * k, flat: 0.92),
-    Bone(kneeR, footR, 0.064 * k, Part.shin, rb: 0.04 * k),
+    Bone(hipR, kneeR, 0.096 * k * g, Part.thigh, rb: 0.064 * k * g, flat: 0.92),
+    Bone(kneeR, footR, 0.064 * k * g, Part.shin, rb: 0.04 * k * g),
     Bone(footR, toeR, 0.055 * k, Part.foot, rb: 0.045 * k),
     // Omuz genişliği ve kalça (şort).
-    Bone(w(-0.12, 0.36), w(0.12, 0.36), 0.095 * k, Part.torso, flat: 0.68),
-    Bone(w(-0.085, 0.03), w(0.085, 0.03), 0.112 * k, Part.thigh, flat: 0.78),
+    Bone(w(-0.12, 0.36), w(0.12, 0.36), 0.095 * k * g, Part.torso, flat: 0.68),
+    Bone(w(-0.085 * shape.hips, 0.03), w(0.085 * shape.hips, 0.03), 0.112 * k * g, Part.thigh, flat: 0.78),
+    // Burun (ayı): başın önünde, çarpışır.
+    if (shape.snout > 0)
+      Bone(w(ht, 0.68), w(ht, 0.66, -shape.snout / k), 0.07 * k * gh, Part.head, rb: 0.05 * k * gh),
     // Burun ve kulaklar (yalnızca görünüş).
     Bone(w(ht, 0.705, -0.1), w(ht, 0.69, -0.112), 0.02 * k, Part.neck, rb: 0.016 * k, cosmetic: true),
     Bone(w(ht - 0.104, 0.71), w(ht - 0.104, 0.71), 0.027 * k, Part.neck, cosmetic: true),
@@ -337,19 +400,25 @@ List<Bone> buildGiraffe(Vec3 feet,
   Vec3 at(double dx, double y, [double dz = 0]) => Vec3(x + dx * dir, y0 + y, z + dz);
 
   final chest = at(0.34, 1.74), rump = at(-0.44, 1.62);
-  final neckBase = at(0.46, 1.9);
-  final headUp = 3.0 - droop * 0.6;
+  // Boyun kökü ve boyu hazır modelden (boyun ~1,25 m): görünen baş ile çarpışan baş aynı yerde.
+  final neckBase = at(0.37, 2.08);
+  final headUp = 3.25 - droop * 0.6;
   final head = Vec3(x + (0.6 + sway) * dir, y0 + headUp, z - 0.1 - droop * 0.25);
   // Çizgi film oranı: baş gerçeğinden 1,4 kat büyük (troll ifadesi okunsun).
   const hs = 1.4;
   Vec3 hd(double dx, double dy, double dz) => head + Vec3(dx, dy, dz) * hs;
   final snoutTip = hd(0.02 * dir, -0.12 - droop * 0.05, -0.26);
   final bones = <Bone>[
-    // Bacaklar: uyluk + incik (diz hafif bükük), koyu toynak.
-    for (final (dx, dz) in const [(0.32, -0.15), (0.32, 0.15), (-0.42, -0.15), (-0.42, 0.15)]) ...[
-      Bone(at(dx, 1.5, dz), at(dx * 1.02, 0.78, dz * 1.1), 0.075, Part.hide, rb: 0.058),
-      Bone(at(dx * 1.02, 0.78, dz * 1.1), at(dx, 0.09, dz), 0.058, Part.hide, rb: 0.045),
-      Bone(at(dx, 0.07, dz - 0.02), at(dx, 0.05, dz - 0.07), 0.055, Part.hoof),
+    // Bacaklar: uyluk + incik, koyu toynak. Ölçüler hazır zürafa modelinin duruşundan
+    // (assets/models/animals/giraffe.glb, 3 m baş yüksekliğine ölçekli): ön bacaklar öne,
+    // arka bacaklar arkaya hafif açık; görünen bacakla çarpışan bacak aynı yerde.
+    for (final (top, knee, hoof, dz) in const [
+      (0.40, 0.57, 0.66, -0.2), (0.40, 0.57, 0.66, 0.2), // ön
+      (-0.42, -0.55, -0.66, -0.2), (-0.42, -0.55, -0.66, 0.2), // arka
+    ]) ...[
+      Bone(at(top, 1.56, dz), at(knee, 0.75, dz), 0.075, Part.hide, rb: 0.058),
+      Bone(at(knee, 0.75, dz), at(hoof, 0.09, dz), 0.058, Part.hide, rb: 0.045),
+      Bone(at(hoof, 0.07, dz - 0.02), at(hoof, 0.05, dz - 0.07), 0.055, Part.hoof),
     ],
     // Gövde: göğüs önde ve yukarıda, sağrı arkada.
     Bone(rump, chest, 0.27, Part.torso, rb: 0.31, flat: 0.95),

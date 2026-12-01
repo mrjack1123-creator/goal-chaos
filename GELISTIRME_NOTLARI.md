@@ -1,0 +1,187 @@
+# Inkick — Geliştirme Notları
+
+Bu dosya, 3B oyunculara geçişte öğrendiklerimizi ve işleri yeniden yapabilmek için gereken her şeyi toplar.
+Tasarım kararları `tasarim.md`'de, lisanslar `LISANSLAR.md`'de.
+
+Son güncelleme: 1 Aralık 2026 (dal: `deneme/flutter-scene`, henüz commit yok).
+
+---
+
+## 1. Şu anki durum (özet)
+
+- **Oyuncular hazır bir 3B modelden geliyor:** Quaternius "Universal Base Characters", erkek gövde, CC0. Model `flutter_scene` (Flutter GPU) ile çiziliyor.
+- **Hareketler bizim:** Koşu, şut, kaleci plonjonu ve baraj duruşu oyunun kendi fizik kemiklerinden geliyor. Her karede bu kemiklerin yönleri hazır modelin iskeletine aktarılıyor (retarget).
+- **Çarpışma değişmedi:** Top hâlâ bizim kapsül kemiklerimize çarpıyor. Görünen model, bu kemiklerin üstüne giydirilmiş bir "kılıf".
+- **Forma ayrı bir kumaş katmanı:** Bol forma, şort, yaka şeridi ve krampon vücuttan ayrı geometriler.
+- **Sırt numaraları:** Şutçuda 10, kalecide 1, barajda 4, 6, 8, 5…
+- **Sahne:** Top ve direkler de aynı 3B sahnede. Zürafa, file, gölgeler ve top izi hâlâ eski Canvas çizicisinde.
+- **Eski çizici:** Adrese `?eski=1` eklenince oyun tamamen eski çizicide açılır. Cihazda Flutter GPU yoksa oyun da kendiliğinden eski çiziciye döner.
+
+## 2. Dosya haritası
+
+| Dosya | Ne yapar |
+|---|---|
+| `lib/game/scene_people.dart` | 3B sahne: oyuncuları yükler, kemik yönlerini modele aktarır, top ve direkleri çizer, saç ve kaşları boyar, kameraya uyar |
+| `lib/game/kit_texture.dart` | Dokular: vücut dokusu (ten, çorap, kaleci eldiveni), `shirtPanel` (forma rengi ve sırt numarası), `cloth` (yaka, şort ve krampon için şerit doku) |
+| `lib/game/inkick_game.dart` | `ScenePeople`'ı yükler, `_preparePeople` ile görünüşleri ve numaraları hazırlar, `PitchView.render` içinde 3B sahneyi çizer |
+| `tools/gltf2glb.dart` | `.gltf` ve resimlerini tek `.glb` dosyasına paketler (`--drop-images=Normal,Roughness` ile küçültür) |
+| `tools/kitmask.dart` | Modelin UV haritasında her pikselin bölgesini çıkarır (ten, forma, şort, çorap, krampon…) → `assets/models/player_male_kitmask.bin` |
+| `tools/kitcloth.dart` | Modele bol forma, şort, yaka ve krampon katmanlarını ekler, vücudun aşırı kaslarını yumuşatır → `assets/models/player_male.glb` |
+| `tools/serve.dart` | Web derlemesini yerelde sunar. Önbelleği kapatır, eski servis çalışanını siler |
+| `lib/deneme/forma_bakis.dart` | Formayı yakından inceleme sayfası (oyunun parçası değil) |
+| `lib/deneme/scene_deneme.dart` | İlk flutter_scene denemesi (oyunun parçası değil) |
+| `hook/build.dart` | flutter_scene derleme kancası: `assets/` altındaki `.glb` dosyalarını derlemede içe aktarır |
+| `assets/models/` | `player_male.glb` (katmanlı model), `player_male_kitmask.bin`, `skin_male_dark.png`, `skin_male_light.png`, `hair/*.glb` |
+
+Proje dışında tutulanlar (`C:\Users\gg\inkick-kaynaklar\`):
+- `base-characters/`, `animation-library/`: indirilen Quaternius paketleri (kaynak dosyalar).
+- `player_male_katmansiz.glb`: kumaş katmanı **eklenmemiş** model. `kitcloth.dart` girdi olarak **bunu** ister.
+
+## 3. Modeli ve dokuları yeniden üretmek
+
+Sıra önemlidir. Komutlar proje klasöründe çalıştırılır.
+
+```powershell
+$G = "C:\Users\gg\inkick-kaynaklar\base-characters\Universal Base Characters[Standard]\Base Characters\Godot - UE\Superhero_Male_FullBody.gltf"
+```
+
+1. **Bölge haritası.** Formanın, çorabın ve kramponun vücut dokusunda nerede olduğunu çıkarır:
+
+   ```powershell
+   C:\flutter\bin\dart.bat run tools/kitmask.dart $G "Sphere.005_Retopology.004" assets/models/player_male_kitmask.bin 1024
+   ```
+
+2. **Kumaş katmanı.** Girdi her zaman katmansız modeldir. Katmanlı bir dosya verilirse araç durur ve uyarı verir:
+
+   ```powershell
+   C:\flutter\bin\dart.bat run tools/kitcloth.dart C:\Users\gg\inkick-kaynaklar\player_male_katmansiz.glb assets/models/player_male.glb
+   ```
+
+3. **Katmansız modeli kaybedersek** kaynaktan yeniden üretilir. Normal ve Roughness resimleri atılır, dosya küçülür:
+
+   ```powershell
+   C:\flutter\bin\dart.bat run tools/gltf2glb.dart $G C:\Users\gg\inkick-kaynaklar\player_male_katmansiz.glb --drop-images=Normal,Roughness
+   ```
+
+4. **Web derlemesi ve sunucu:**
+
+   ```powershell
+   C:\flutter\bin\flutter.bat build web --release -o build/web_oyun
+   ```
+
+   ```powershell
+   C:\flutter\bin\dart.bat run tools/serve.dart build/web_oyun 8793
+   ```
+
+   Oyun http://localhost:8793 adresinde açılır.
+
+5. **İnceleme sayfası:**
+
+   ```powershell
+   C:\flutter\bin\flutter.bat build web --release -t lib/deneme/forma_bakis.dart -o build/web_forma
+   ```
+
+   ```powershell
+   C:\flutter\bin\dart.bat run tools/serve.dart build/web_forma 8794
+   ```
+
+   Adres parametreleri:
+   - `?kol=1.2` kolları aşağı indirir; `?kol=-1.3` kolları havaya kaldırır.
+   - `?bacak=-1.0` bir bacağı kaldırır.
+   - `?x=-0.9&z=1.3&y=1.25` kamerayı bir oyuncunun sırtına yaklaştırır.
+
+## 4. Zor yoldan öğrendiklerimiz (tuzaklar)
+
+### Matematik ve model
+- **İçe aktarıcı z eksenini aynalıyor.** flutter_scene glTF'yi içe aktarırken z'yi çeviriyor. Çalışma anında model −z'ye bakıyor ve `thigh_l` +x tarafında kalıyor. Bu yüzden modelin yönü varsayılmıyor, ölçülüyor: ayaktan ayak ucuna (foot → ball) giden vektörden bulunuyor.
+- **`Quaternion.rotated` (vector_math) dönüşü ters uyguluyor.** Bunun yerine `q.asRotationMatrix().transformed(v)` kullanılıyor (`_rot` yardımcısı). Bu hata, barajın kollarının dışa açılmasına yol açmıştı.
+- **Eksen takımları sağ elli olmalı:** `f = r × u`. Oyunun `up × side` kuralı aynalı bir takım verir ve dörtlüklerle (quaternion) gösterilemez. Bu hata, şutçunun kaleye değil kameraya dönmesine yol açmıştı.
+- **Kemik yönleri modelin taban uzayında hesaplanıyor.** Leğen, göğüs ve baş tam eksen takımıyla dönüyor; omurga leğen ile göğüs arasında yumuşak geçişle (slerp) dönüyor; kol ve bacaklar en kısa salınımla (`fromTwoVectors`) dönüyor. Model, bacak boyu bizimkine eşit olacak şekilde ölçekleniyor ve kalça ortası çakıştırılıyor.
+- **Kamera:** Oyunun kayık merkezli yatay kamerası `OffAxisProjection` ile karşılandı (`_GameCamera`).
+
+### Forma (kumaş katmanı)
+- **Boya yetmez.** Formayı yalnızca deriye boyamak tayt gibi görünüyordu. Ayrı ve dışa şişirilmiş bir kabuk gerekiyor.
+- **Fazla şişirme de kötü.** 2–4 cm şişirmek "torba / hamile" görüntüsü verdi. Doğru ölçü gövdede 1.2–1.6 cm, kolda 1–2 cm. Göğüs hizasının altında kumaş, gövdenin en geniş çevresinden düz aşağı sarkıtılıyor.
+- **Yaka y yüksekliğiyle kesilmez.** Yükseklikle kesince yaka omuzlardan düşmüş gibi görünüyordu. Doğrusu kemiğe göre kesmek: `neck_01` ve `Head` kemiklerine bağlı köşeler formaya girmiyor.
+- **Yaka şeridi ayrı geometri olmalı.** Dokuyla çizilen şerit tırtıklı çıkıyordu; boyun çevresine ayrı ince bir bant konuldu.
+- **Açık kenarlar düz kesilmeli.** Üçgen sınırları tırtıklı görünüyordu. Etek, paça ve krampon ağzı yatay bir düzleme, kol ağzı kola dik bir düzleme oturtuluyor (`snapEdges`).
+- **Formanın eteği kalçaya bağlı olmalı.** Etek uyluk kemiklerine bağlıyken bacak kalkınca çekiliyordu; etekteki uyluk ağırlıkları `pelvis`'e aktarıldı.
+- **Şortun belinin formadan dışarı taşmaması gerekir.** Şortun formanın altında kalan kısmı ince tutuluyor; şort aşağıdan bollaşıyor.
+- **Kas yumuşatma yalnızca yatayda yapılmalı.** Dikeyde de yumuşatınca çorap şeritleri V biçiminde eğrildi.
+- **Sırt numarası vücudun UV'sine göre yerleştirilmemeli.** Kaslı yüzeye göre yerleştirilen numara dalgalı ve kırık çıktı. Formanın kendi düz yüzeyinden çıkan bir doku koordinatı kullanılıyor: sırt 0.25–0.75, ön kalanı, ön ortada sarma dikişi.
+- **Numaranın yönü:** İçe aktarmadaki aynalama yüzünden numara ters çiziliyor (`_mirrorNumber = true`).
+- **Şerit dokuda uçlardan uzak durulmalı.** Doku sarması (repeat) yüzünden v=0 noktası son satırın rengini karıştırıyordu (etek pembe-beyaz çıktı). v değeri 0.03–0.97 aralığında tutuluyor.
+- **Kaşlar beyaz görünüyordu.** Kaşların dokusu gri geliyor; saç gibi kişinin saç rengiyle boyanıyor.
+
+### Web ve araçlar
+- **Tarayıcı eski derlemeyi gösterebilir.** Flutter'ın servis çalışanı eski dosyaları saklıyor. `tools/serve.dart` önbelleği kapatıyor ve servis çalışanını kendiliğinden siliyor. Yine de eski görünürse **Ctrl + Shift + R** gerekir.
+- **Uygulama içi tarayıcı paneli saniyede yalnızca ~2 kare çiziyor.** Bu yüzden hareket ve akıcılık orada ölçülemiyor. Hareketi denemek için inceleme sayfasındaki uç duruşlar kullanılıyor. Akıcılık gerçek tarayıcıda ya da telefonda ölçülmeli.
+- **Web'de yazı tipi internetten iner.** Projede gömülü yazı tipi yok ve tarayıcı yazı tipini internetten indiriyor. Sırt numarası bu yüzden yazı tipi kullanmadan, 7 parçalı blok rakamlarla çiziliyor.
+- **Çıktıyı `head` gibi bir komuta borulamak araçları çökertebilir** (Windows'ta "Boru kapatılıyor" hatası). Çıktıyı `> /dev/null` ile atmak gerekiyor.
+
+### Çalışma biçimi
+- **Uzaktan bakmak yetmez.** Oyunda oyuncular küçük göründüğü için formanın kötü olduğu fark edilmedi. Görsel bir iş "bitti" denmeden önce inceleme sayfasında **yakından, önden, yandan ve arkadan** bakılmalı ve bir de uç duruşlarda denenmeli.
+- **Kanıt gösterilmeli.** Her görsel düzeltmeden sonra önce/sonra ekran görüntüleri gösteriliyor.
+
+### Hazır hayvan/yaratık modelleri (Sketchfab)
+- **İndirme:** Sketchfab indirmek için oturum ister. İndirme kullanıcının Brave'inden (Claude eklentisi) yapılıyor. Brave büyük `.glb` dosyalarını `.tmp` adıyla tutup onay istiyor. Modelleri **tek tek** indirmek ve birinin bitmesini beklemek gerekir; sayfa değiştirmek yarım kalan indirmeyi kesebiliyor.
+- **Eski malzeme biçimi:** Bazı modeller `KHR_materials_pbrSpecularGlossiness` kullanıyor ve flutter_scene bunları içe aktaramıyor; o zaman derleme kancası bütün derlemeyi durduruyor. `tools/glbfix.dart` bu malzemeyi standart biçime çevirir.
+  - **Dikkat:** Bozuk bir `.glb` dosyası `assets/` içindeyken `dart run tools/...` komutu da kancayı çalıştırıp çöker. Araç proje dışına kopyalanıp `dart.exe` ile çalıştırılmalı.
+- **Boyut ölçme:** İskeletli modellerde düğüm kutusu yanıltabiliyor (ayı çok küçük çıktı, timsahın kutusu hiç yoktu). İnceleme sayfasında (`lib/deneme/hayvan_bakis.dart`) `?ayı=2.5&timsah=0.6&trol=1.6` gibi çarpanlarla elle düzeltiliyor.
+- **Doğal duruş:** Hazır modellerin dinlenme duruşu doğal değil (zürafanın bacakları açıktı). `tools/glbpose.dart` animasyonun bir anını modelin duruşu olarak yazar ve animasyonları siler. Zürafa için "Take 01" 0 sn kullanıldı; ayıda arka ayaklar üstündeki animasyon kullanılacak.
+- **Animasyon kullanılmamalı:** flutter_scene animasyonu kemikleri her karede kendisi ayarlıyor; bizim boyun döndürmemizi siler. Duruş kalıcı yazılır, hareketi fizik kemikleri verir.
+- **Zürafa (boss 1, uygulandı):**
+  - Model, fizik zürafanın toynak ortasına oturur ve gövde yönüne döner (`_Giraffe` sınıfı, `scene_people.dart`).
+  - Ölçek ön bacak boyundan alınır; boyun kökü fizik boynun yönüne döndürülür.
+  - Fizik bacakları (`buildGiraffe`) ve boyun boyu modelden ölçülerek değiştirildi; baş artık 3,25 m'de.
+- **Ayı (boss 2, uygulandı):**
+  - Fizik: insan kalecinin iskeleti, `BodyShape.bear` orantısıyla kurulur. Bu orantı uzun üst gövde, geniş omuz ve kalça, uzun kol, kalın vücut, iri baş ve çarpışan bir burun verir (`body.dart`).
+  - Yetenek `FreeKickSetup.bearSkill` ile tanımlı: geç tepki, yavaş dalış, falsoyu az okuma.
+  - Görünüş: `_Person` artık eklem adı eşlemesi alıyor (`names`); ayının arka ayakları bacak, ön ayakları kol olarak eşlenir. Ayının önü baştan çeneye doğru ölçülür, çünkü arka ayağı yana dönük.
+  - Duruş: `glbpose` ile "StandHind_Idle_01" (arka ayaklar üstünde) modele yazıldı.
+  - Malzeme: `glbfix --no-normals --roughness=0.9` kullanıldı. Normal haritası kenarlarda beyaz lekeler yapıyordu.
+  - Kalan pürüzler: kol çok açılınca koltuk altında hafif gri bir doku izi görünüyor. Bekleme duruşunda pençeler fizik ellerinden ~15 cm dışarıda kalıyor; dalışta eller tam uzanıyor.
+  - İnceleme sayfası: `lib/deneme/ayi_bakis.dart`. Adres parametreleri: `?poz=bekle|dalis|sevinc|yuksek`, `&fizik=1`, `&aci=`, `&uzak=`.
+- **Timsah (boss 3, uygulandı, yerde yatar):**
+  - Fizik `CrocKeeper` (`keeper.dart`), kemikler `buildCrocodile` ile kurulur.
+  - Kale çizgisi boyunca kayar, alçak topa başını kaldırır ve ağzını açar. Ağzın içinde de çarpışan bir kemik var; ilk denemede top açık çenelerin arasından geçiyordu.
+  - Tutma "ısırma" ile olur: iki çene ucu, kalecinin iki eli sayılır (kemik 5 ve 8).
+  - Test: alçak köşe şutları kurtarılır, doksanlar gol olur.
+  - Görünüş `_Croc` (`scene_people.dart`): ayakta duran modelin omurgası ileriye, kuyruğu geriye, bacakları yana-aşağıya yönlendirilerek yere yatırılır.
+  - Dikkat: modelin iskelet uzayında "yukarı" ekseni z. Yönler sahne uzayında ölçülüp iskeletin uzayına çevrilir.
+  - Modelin `b_jaw` kemiği aslında üst çene. Dinlenme duruşunda ağız açık; + açı kapatır.
+- **Kertenkele adamlar (boss 4, uygulandı):**
+  - Baraj 4 kişi; fizik insan iskeleti, `BodyShape.lizard` orantısıyla kurulur.
+  - Vuruşla neredeyse aynı anda ~1,6 m zıplarlar: `lizardJump`, `free_kick.dart`.
+  - Test: barajı aşan aşırtma kesilir; yerden sert top zıplayan kertenkelelerin altından geçer.
+  - Model: kılıç `glbfix --drop-mesh=sword` ile kaldırıldı.
+  - Modelde baş kemiği boyna bağlı değil, doğrudan köke bağlı. `_Person`'a `head_parent` eşlemesi eklendi; baş her karede boynu izler.
+  - Kertenkele parmak ucunda duruyor. Bu yüzden ölçek bacak boyundan değil, kalça yüksekliğinden alınıyor (`scale_by: hip`).
+  - Kuyruk ve omuz zırhı yalnızca görüntü, çarpışmaz.
+- **Trol (boss 5, son sınav, uygulandı):**
+  - Kaleci; kertenkele barajıyla birlikte gelir.
+  - Fizik `BodyShape.troll` ile, boy 2,69 (toplam ~2,8 m).
+  - Yetenek `trollSkill`. `KeeperSkill` iki yeni alan aldı: `maxRoll` (en çok yatış açısı) ve `minHandY` (el en alçak 1 m). Bu yüzden trol alt köşelere eğilemez.
+  - Test: alt köşeler gol olur, üst direğe yakın toplar kurtarılır.
+  - Model: sopa `glbfix --drop-mesh=mace` ile kaldırıldı. Duruş `glbpose troll idle 0` ile yazıldı. Ön kolun eklem adı garip: `_033`.
+- **Geliştirme kısayolları:**
+  - `?boss=1`: oyun doğrudan zürafayla açılır; `?boss=2`: ayı kaleciyle; `?boss=3`: timsah kaleciyle; `?boss=4`: kertenkele barajıyla; `?boss=5`: trol ve kertenkelelerle (son sınav). `&fizik=1` bütün boss'larda kemikleri gösterir.
+  - İnceleme sayfası `ayi_bakis.dart`: `?hayvan=timsah&lift=0..1&agiz=0..1`.
+  - `?fizik=1`: boss'un çarpışma kemikleri pembe olarak modelin üstüne çizilir. Görünen ile çarpışanın aynı yerde olduğunu böyle kontrol ediyoruz.
+- **Boyut:** Beş model toplam ~49 MB. Oyuna girmeden önce dokular küçültülmeli ve kullanılmayan animasyonlar atılmalı.
+
+## 5. Bilinen eksikler
+
+- **Kumaş sabit bir şekil.** Rüzgârda ya da koşarken dalgalanmıyor.
+- **Vücut hâlâ iri.** Baş gövdeye göre küçük, boyun kalın.
+- **Şortun bacak arası kapalı.** Önden biraz etek gibi görünüyor.
+- **Kumaşta doku ya da kıvrım gölgesi yok.**
+- **Eller dümdüz açık.**
+- **Yüz ifadeleri kayboldu.** Eski çizimdeki ağız açma ve sevinç yüzü yeni modelde yok.
+- **Zürafa hâlâ Canvas'ta.** Bu yüzden top her zaman zürafanın önünde çiziliyor.
+- **Açılış yavaş.** Açılış 15–20 sn, dosyalar ~14 MB. Saç `.glb` dosyalarının her biri aynı dokuyu tekrar içeriyor.
+- **Denenmeyenler:** Telefonda gerçek akıcılık, iOS derlemesi, baraj zıplaması, gol sevinci ve zürafa bölümü yeni modellerle henüz denenmedi.
+
+## 6. Lisanslar
+
+Bütün hazır modeller CC0 (Quaternius). Ayrıntılar `LISANSLAR.md`'de. Yeni hazır bir model eklenince oraya kaynak bağlantısı ve lisans yazılmalı.

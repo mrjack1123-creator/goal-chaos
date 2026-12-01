@@ -81,6 +81,13 @@ class Scoring {
       }
     }
     if (setup.hasGiraffe) items.add(const ScoreItem('Zürafa yenildi', bossBeaten));
+    if (setup.bearKeeper) items.add(const ScoreItem('Ayı yenildi', bossBeaten));
+    if (setup.crocKeeper) items.add(const ScoreItem('Timsah yenildi', bossBeaten));
+    if (setup.trollKeeper) {
+      items.add(const ScoreItem('Trol yenildi', bossBeaten));
+    } else if (setup.lizardWall) {
+      items.add(const ScoreItem('Kertenkeleler yenildi', bossBeaten));
+    }
     if (shot.speed > ShotFitter.speed + 5) items.add(const ScoreItem('Füze şut', rocket));
     return ShotReport(items, streak, multiplierFor(streak));
   }

@@ -24,6 +24,12 @@ class KeeperSkill {
   /// Bu hızdan (m/sn) yavaş gelen, iki ele birden ulaşan top tutulur; hızlısı çelinir.
   final double catchSpeed;
 
+  /// Gövde en çok bu kadar yana yatar (radyan). Trol gibi dev kaleciler yere yatamaz.
+  final double maxRoll;
+
+  /// Eller bu yüksekliğin (m) altına inemez: eğilemeyen kaleci alçak topa uzanamaz.
+  final double minHandY;
+
   const KeeperSkill({
     this.reaction = 0.3,
     this.diveSpeed = 5.6,
@@ -31,6 +37,8 @@ class KeeperSkill {
     this.handSpeed = 9,
     this.read = 0.3,
     this.catchSpeed = 21,
+    this.maxRoll = 1.5,
+    this.minHandY = 0,
   });
 }
 
@@ -51,6 +59,10 @@ class Keeper {
   final double z;
 
   final Body body = Body();
+
+  /// Vücut orantısı (insan, ayı, trol) ve boy ([buildHuman] boyu).
+  final BodyShape shape;
+  final double height;
 
   // Durum
   Vec3 _pelvis;
@@ -77,7 +89,7 @@ class Keeper {
 
   static const double standPelvis = 0.92;
 
-  Keeper({required this.skill, required this.homeX, required this.z})
+  Keeper({required this.skill, required this.homeX, required this.z, this.shape = BodyShape.human, this.height = 1.88})
       : _pelvis = Vec3(homeX, standPelvis, z) {
     _pose(0, 0);
   }
@@ -213,9 +225,9 @@ class Keeper {
       to = Vec3(target.x, py, z);
     } else {
       // Gövde hedefe doğru yatar; eller kol boyu kadar ötede.
-      rollTo = _side * math.atan2(l, math.max(0.15, target.y - 0.1)).clamp(0.0, 1.5);
+      rollTo = _side * math.atan2(l, math.max(0.15, target.y - 0.1)).clamp(0.0, skill.maxRoll);
       final u = Vec3(math.sin(rollTo), math.cos(rollTo), 0);
-      to = target - u * 1.2;
+      to = target - u * (shape.reach * height / 1.85);
       to = Vec3(to.x, to.y.clamp(0.28, 1.55), z);
     }
     // Yetenek sınırı: leğen başlangıçtan en fazla maxDive yana gider.
@@ -231,8 +243,10 @@ class Keeper {
     _falling = false;
   }
 
-  void _moveHands(Vec3 aim, double dt) {
+  void _moveHands(Vec3 aim0, double dt) {
+    var aim = aim0;
     final maxStep = skill.handSpeed * dt;
+    if (aim.y < skill.minHandY) aim = Vec3(aim.x, skill.minHandY, aim.z);
     Vec3 approach(Vec3 from, Vec3 to) {
       final d = to - from;
       final l = d.length;
@@ -258,6 +272,118 @@ class Keeper {
       mouth: sad ? -1 : (cheering || holding ? 1 : (diving ? 0.7 : 0)),
       eyes: diving && !holding ? 1.2 : 1,
     );
-    body.setPose(buildHuman(pose, height: 1.88, keeper: true), dt);
+    body.setPose(buildHuman(pose, height: height, keeper: true, shape: shape), dt);
   }
+}
+
+/// Boss timsah kaleci: kale çizgisi boyunca **yerde yatar** (tasarım 4.6).
+///
+/// Topun geleceği yere kayar. Alçak toplara başını kaldırıp ağzını açar (en çok ~1,3 m),
+/// gövdesi ve kuyruğu yerden giden topları keser. Yukarıya yetişemez: doksanlar açıktır.
+/// Kemikler [buildCrocodile] ile kurulur; görünen timsah aynı kemiklerin duruşundadır.
+class CrocKeeper extends Keeper {
+  /// Başın baktığı yön: +1 sağa (+x), −1 sola.
+  final double dir;
+
+  /// Leğenin x'i, başın kalkışı (0..1) ve ağzın açıklığı (0..1).
+  double x, lift = 0, mouth = 0;
+  double _targetX, _targetLift = 0;
+
+  CrocKeeper({required super.skill, required super.homeX, required super.z, required this.dir})
+      : x = homeX - dir * 0.6,
+        _targetX = homeX - dir * 0.6 {
+    _crocPose(0, 0);
+  }
+
+  @override
+  bool get diving => (x - _targetX).abs() > 0.05;
+
+  @override
+  Vec3 get pelvis => Vec3(x, crocPelvisY, z);
+
+  static const crocPelvisY = 0.28;
+
+  @override
+  void idle(double time, double dt, {bool pose = true}) {
+    lift = 0.06 + 0.04 * math.sin(time * 1.3);
+    mouth = 0.08 + 0.08 * math.max(0, math.sin(time * 0.9));
+    if (pose) _crocPose(time, dt);
+  }
+
+  @override
+  void step(double time, double dt, BallState ball,
+      {required bool ballLive, Vec3 wind = Vec3.zero, bool pose = true}) {
+    if (time >= skill.reaction && ballLive && !holding && ball.vel.z > 0.5 && ball.pos.z < z) {
+      final progress = ball.pos.z / z;
+      final want = _plans == 0 || (_plans == 1 && progress > 0.4) || (_plans == 2 && progress > 0.7);
+      if (want) {
+        _plans++;
+        final p = _predict(ball, wind);
+        // Alçak top: ağzı (başın ucu) topun geleceği yere. Yüksek top: gövdeyle altına girer.
+        final low = p.y < 1.35;
+        final want = p.x - dir * (low ? crocSnout : 0.5);
+        _targetX = (want - homeX).clamp(-skill.maxDive, skill.maxDive) + homeX;
+        _targetLift = low ? ((p.y - 0.25) / 1.0).clamp(0.0, 1.0) : 0.3;
+      }
+    }
+    // Kayma (diveSpeed m/sn), baş kaldırma (3/sn); top yaklaşınca ağız açılır.
+    final maxStep = skill.diveSpeed * dt;
+    x += (_targetX - x).clamp(-maxStep, maxStep);
+    lift += ((holding ? 0.15 : _targetLift) - lift).clamp(-3 * dt, 3 * dt);
+    final near = ballLive && ball.pos.z > z - 7;
+    mouth += ((holding ? 0.1 : (near ? 1.0 : 0.15)) - mouth).clamp(-6 * dt, 6 * dt);
+    if (pose) _crocPose(time, dt);
+  }
+
+  @override
+  void settle(double time, double dt, {bool pose = true}) {
+    lift += ((sad ? 0.0 : (cheering ? 0.5 : 0.1)) - lift).clamp(-2 * dt, 2 * dt);
+    final m = holding ? 0.1 : (cheering ? 0.5 + 0.5 * math.sin(time * 14) : (sad ? 0.0 : 0.2));
+    mouth += (m - mouth).clamp(-8 * dt, 8 * dt);
+    if (pose) _crocPose(time, dt);
+  }
+
+  void _crocPose(double time, double dt) {
+    body.setPose(buildCrocodile(Vec3(x, crocPelvisY, z), dir, lift, mouth, sway: math.sin(time * 1.1)), dt);
+  }
+
+  /// Leğenden ağzın ucuna uzaklık (m, baş yatayken).
+  static const crocSnout = 1.85;
+}
+
+/// Yerde yatan timsahın kemikleri (gövde x boyunca). [dir] başın yönü, [lift] başın
+/// kalkışı (0..1, en çok ~55°), [mouth] ağzın açıklığı (0..1), [sway] kuyruk salınımı.
+///
+/// Sıra: 0 gövde, 1 boyun, 2 üst çene, 3 alt çene, 4 kuyruk kökü, 5 üst çene ucu (tutar),
+/// 6 kuyruk ucu, 7–10 bacaklar, 8 alt çene ucu (tutar). Ölçüler hazır modelden
+/// (assets/models/animals/alligator.glb, leğenden boyna 1 m).
+List<Bone> buildCrocodile(Vec3 pelvis, double dir, double lift, double mouth, {double sway = 0}) {
+  Vec3 at(double fwd, double y, [double side = 0]) => Vec3(pelvis.x + fwd * dir, y, pelvis.z + side);
+  final theta = lift * 0.95; // radyan (~55°)
+  Vec3 ray(Vec3 from, double angle, double len) =>
+      from + Vec3(math.cos(angle) * len * dir, math.sin(angle) * len, 0);
+  final p = at(0, pelvis.y);
+  final neck = at(1.0, pelvis.y + 0.04);
+  final head = ray(neck, theta, 0.36);
+  final upper = ray(head, theta + mouth * 0.35, 0.5);
+  final lower = ray(head, theta - mouth * 0.6, 0.46);
+  final tail1 = at(-0.9, pelvis.y - 0.06, 0.08 * sway);
+  final tail2 = at(-1.8, pelvis.y - 0.14, 0.25 * sway);
+  final bones = <Bone>[
+    Bone(p, neck, 0.21, Part.torso, rb: 0.19, flat: 0.75),
+    Bone(neck, head, 0.15, Part.neck, rb: 0.12),
+    Bone(head, upper, 0.11, Part.head, rb: 0.06),
+    Bone(head, lower, 0.08, Part.head, rb: 0.05),
+    Bone(p, tail1, 0.18, Part.torso, rb: 0.12, flat: 0.8),
+    Bone(upper, upper, 0.065, Part.hand),
+    Bone(tail1, tail2, 0.12, Part.torso, rb: 0.05, flat: 0.8),
+    Bone(at(0.85, pelvis.y - 0.05, -0.12), at(0.95, 0.06, -0.38), 0.07, Part.thigh, rb: 0.05),
+    Bone(lower, lower, 0.06, Part.hand),
+    // Ağzın içi: açık ağza giren top çenelerin arasından geçip gitmesin.
+    Bone(head, (upper + lower) * 0.5, 0.1, Part.head, rb: 0.08),
+    Bone(at(0.85, pelvis.y - 0.05, 0.12), at(0.95, 0.06, 0.38), 0.07, Part.thigh, rb: 0.05),
+    Bone(at(0.05, pelvis.y - 0.05, -0.14), at(-0.05, 0.06, -0.42), 0.08, Part.thigh, rb: 0.06),
+    Bone(at(0.05, pelvis.y - 0.05, 0.14), at(-0.05, 0.06, 0.42), 0.08, Part.thigh, rb: 0.06),
+  ];
+  return liftAboveGround(bones);
 }
