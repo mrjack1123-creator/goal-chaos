@@ -1,5 +1,7 @@
 # Inkick — Öneri Paketi (2026-12-02)
 
+> **DONDURULDU (kullanıcı kararı, 2026-12-02):** App Store, iPhone, TestFlight, mağaza paketi ve ikon işleri (Paket A'nın iOS/mağaza maddeleri, Paket F), oyun bitene kadar yapılmaz. Önce oyunda gözle görülen sorunlar kapanacak.
+
 Bu belge, oyunu mağazaya çıkaracak hâle getirmek için **bütün işi tek yerde** toplar. Amaç: küçük küçük
 sohbet etmeden, paket paket ilerlemek. Her paketin sonunda tek rapor yazarım; sana yalnızca
 **senin kararın** gereken yerlerde sorarım (bölüm 4).
