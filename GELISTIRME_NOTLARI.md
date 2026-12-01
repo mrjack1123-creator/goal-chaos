@@ -184,9 +184,9 @@ $G = "C:\Users\gg\inkick-kaynaklar\base-characters\Universal Base Characters[Sta
 - **Trol Kulesi (v0.9):**
   - Kat = `spot + 1`. Her katta 3 deneme hakkı (`attemptsLeft`); üçü de kaçarsa `_towerOver`: rekor (`enYuksekKat`) saklanır, kule 1. kattan yeniden başlar.
   - Şakalar `Prank` (`free_kick.dart`). Ters falso oyun tarafında, vuruşun falsosu ters çevrilerek yapılır. Fırtına `windAt(t)`, buz `_ground`, ışınlanan baraj `wallShift` ile.
-  - Kat başına şaka seçimi `pranksFor` (`inkick_game.dart`): 1–2 şakasız, boss katları şakasız, 3/4/6/7 tanıtım, 11'den sonra iki şaka.
+  - Kat başına şaka seçimi `pranksFor` (`inkick_game.dart`): 1–2 şakasız, boss katları şakasız, 3/4/6/7/8/9 tanıtım, 11'den sonra iki şaka.
   - Kısayol: `?kat=N` ile N. kattan başlanır.
-  - Henüz yok: ikiz kaleci, kayan kale.
+  - İkiz kaleci: `sim.twin` ikinci kaleci, `sim.keepers` ikisini birden gezer (çarpışma, adım, üzgün/sevinç); çizimde `keeper2` aynı forma. Kayan kale: `FreeKickSetup.goalX` (kale ortası) + `withGoalX`; direkler, file çarpışması, gol/ölü top kontrolü, açıortay ve kamera hep `goalX` göreceli. Oyunda her denemede `_nextKick` yeni `goalX` seçer (öncekinin tersi yana) ve kamera ~1 sn eski bakıştan yeniye kayar (`Camera.lerp`; kayarken atış yok). Kat 8 ikiz, kat 9 kayan kale tanıtımı.
 - **Geliştirme kısayolları:**
   - `?boss=1`: oyun doğrudan zürafayla açılır; `?boss=2`: ayı kaleciyle; `?boss=3`: timsah kaleciyle; `?boss=4`: kertenkele barajıyla; `?boss=5`: trol ve kertenkelelerle (son sınav). `&fizik=1` bütün boss'larda kemikleri gösterir.
   - İnceleme sayfası `ayi_bakis.dart`: `?hayvan=timsah&lift=0..1&agiz=0..1`.

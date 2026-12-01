@@ -80,7 +80,7 @@ Oyunun tek ana modu. Oyun bütünüyle "trollük" üzerine kurulu: her kat seni 
 | Buzlu saha | Yere değen top kayar, zıplamaz |
 | Işınlanan baraj | Vuruş anında baraj topun öbür yanına ışınlanır |
 | İkiz kaleci | Kalede iki kaleci var |
-| Kayan kale | Kale yavaşça sağa sola kayar |
+| Kayan kale | Kale her atıştan önce 1,6–3,2 m yana kayar (kamera da kayar), kaleci ve file onunla gelir |
 
 **Sonra eklenebilecekler:** daralan kale, görünmez kaleci, lastik direk, seyirciden atılan balonlar, dev ya da mini top, saatli atış.
 

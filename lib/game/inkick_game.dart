@@ -47,6 +47,12 @@ class InkickGame extends FlameGame {
       [for (var i = 0; i < 6; i++) Look.person(seed * 31 + i, kit)];
   late Camera camera3d;
 
+  /// Kayan kale şakası: kamera eski bakıştan yeniye kayarken [_slideFrom] doludur.
+  Camera? _slideFrom, _slideTo;
+  double _slideT = 1, _lastGoalX = 0;
+  bool _camReady = false;
+  bool get goalSliding => _slideFrom != null;
+
   Phase phase = Phase.aiming;
   /// Frikiğin dünyası: vuruştan önce de yaşar (kaleci yaylanır, baraj nefes alır).
   late FlightSim pitch = FlightSim(setup);
@@ -127,7 +133,7 @@ class InkickGame extends FlameGame {
   /// 3–9 her şaka bir kez tanıtılır; 11'den sonra ikişer şaka rastgele birleşir.
   Set<Prank> pranksFor(int floor) {
     if (floor <= 2 || floor % 5 == 0) return const {};
-    const intro = {3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall};
+    const intro = {3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall, 8: Prank.twinKeeper, 9: Prank.slidingGoal};
     final first = intro[floor];
     if (first != null) return {first};
     final r = math.Random(floor * 7919 + _runSeed);
@@ -241,6 +247,7 @@ class InkickGame extends FlameGame {
     if (p == null) return;
     p.prepare('kicker', Look.kickerLook, texSize: 1024, number: 10);
     p.prepare('keeper', keeperLook, number: 1);
+    p.prepare('keeper2', keeperLook, number: 1);
     const wallNumbers = [4, 6, 8, 5, 3, 14];
     for (var i = 0; i < wallLooks.length; i++) {
       p.prepare('wall$i', wallLooks[i], number: wallNumbers[i % wallNumbers.length]);
@@ -251,6 +258,8 @@ class InkickGame extends FlameGame {
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
     camera3d = Camera.forSetup(setup, size.x, size.y);
+    _slideFrom = null;
+    _camReady = true;
     if (phase == Phase.aiming) kicker = _makeKicker();
   }
 
@@ -263,6 +272,10 @@ class InkickGame extends FlameGame {
   Offset get ballScreen => camera3d.project(sim?.ball.pos ?? setup.ballStart);
 
   void shoot() {
+    if (goalSliding) {
+      stroke.clear();
+      return;
+    }
     final power = adrenalineReady;
     var shot = ShotFitter(setup, camera3d).fit(stroke, power: power);
     // Ters falso şakası: çizilen falso ters döner, top öbür yana kıvrılır.
@@ -336,6 +349,24 @@ class InkickGame extends FlameGame {
       _preparePeople();
       camera3d = Camera.forSetup(setup, size.x, size.y);
     }
+    // Kayan kale: kale her atıştan önce yer değiştirir; kamera da yeni yere kayar.
+    if (setup.pranks.contains(Prank.slidingGoal)) {
+      final from = camera3d;
+      final sign = _lastGoalX >= 0 ? -1.0 : 1.0;
+      setup = setup.withGoalX(sign * (1.6 + _rng.nextDouble() * 1.6));
+      _lastGoalX = setup.goalX;
+      camera3d = Camera.forSetup(setup, size.x, size.y);
+      if (_camReady) {
+        _slideFrom = from;
+        _slideTo = camera3d;
+        _slideT = 0;
+        camera3d = from;
+      }
+    } else {
+      _lastGoalX = 0;
+      if (setup.goalX != 0) setup = setup.withGoalX(0);
+      _slideFrom = null;
+    }
     pitch = FlightSim(setup);
     kicker = _makeKicker();
     _slowHold = 0;
@@ -357,6 +388,18 @@ class InkickGame extends FlameGame {
     Sound.crowd(crowdEnergy);
     shake = math.max(0, shake - dt * 30);
     _burst = math.max(0, _burst - dt * 0.22);
+    final sf = _slideFrom;
+    if (sf != null) {
+      _slideT += dt / 1.0;
+      final t = _slideT.clamp(0.0, 1.0);
+      final e = t * t * (3 - 2 * t);
+      camera3d = Camera.lerp(sf, _slideTo!, e);
+      if (_slideT >= 1) {
+        camera3d = _slideTo!;
+        _slideFrom = null;
+      }
+      if (phase == Phase.aiming) kicker = _makeKicker();
+    }
     _updateCamera(dt);
     final step = math.min(dt, 0.1) * timeScale;
     pitch.advance(step);
@@ -449,7 +492,7 @@ class InkickGame extends FlameGame {
   /// kalenin önüne gelince ağır çekim; sonuçtan sonra normale döner.
   void _updateCamera(double dt) {
     final d = setup.distance;
-    final goalMouth = camera3d.project(Vec3(0, 1.1, d));
+    final goalMouth = camera3d.project(Vec3(setup.goalX, 1.1, d));
     var target = 1.0;
     var focus = Offset(size.x / 2, size.y / 2);
     var place = focus;
@@ -463,7 +506,7 @@ class InkickGame extends FlameGame {
       // Ağır çekim: top kale ağzının 2 m önündeyken ve kaleye doğru giderken.
       final b = pitch.ball.pos;
       final near = b.z > d - 2.2 && b.z < d + 1.5 &&
-          b.x.abs() < FreeKickSetup.goalHalfWidth + 0.8 && b.y < FreeKickSetup.goalHeight + 0.8;
+          (b.x - setup.goalX).abs() < FreeKickSetup.goalHalfWidth + 0.8 && b.y < FreeKickSetup.goalHeight + 0.8;
       if (near && pitch.outcome == null) _slowHold = 0.5;
     }
     if (pitch.outcome != null) _slowHold -= dt;
@@ -639,6 +682,7 @@ class PitchView extends PositionComponent
     for (final b in [
       ...w.posts,
       ...w.keeper.body.bones,
+      if (w.twin != null) ...w.twin!.body.bones,
       ...game.kicker.body.bones,
       for (final p in w.wall) ...p.bones,
     ]) {
@@ -678,6 +722,8 @@ class PitchView extends PositionComponent
       if (people == null || !people.bear(w.keeper.body.bones)) drawHuman(r3, w.keeper.body.bones, game.keeperLook);
     } else {
       human('keeper', w.keeper.body.bones, game.keeperLook);
+      // İkiz kaleci: aynı formada, aynı kişi gibi.
+      if (w.twin != null) human('keeper2', w.twin!.body.bones, game.keeperLook);
     }
     human('kicker', game.kicker.body.bones, Look.kickerLook);
     for (var i = 0; i < w.wall.length; i++) {
@@ -811,7 +857,10 @@ class PitchView extends PositionComponent
 
   /// File: gol olunca topun çarptığı yerde dışarı doğru dalgalanır.
   void _drawNet(Canvas c, Projector pr) {
-    final d = setup.distance;
+    final d = setup.distance, gx = setup.goalX;
+    // Kale kayabilir: ağ yerel x ile çizilir, ekrana kale ortası kadar kaydırılarak.
+    Offset px(Vec3 v) => pr.project(Vec3(v.x + gx, v.y, v.z));
+    List<Vec3> sh(List<Vec3> l) => [for (final v in l) Vec3(v.x + gx, v.y, v.z)];
     const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
     const nd = FreeKickSetup.netDepth;
     const backTop = gh * 0.85;
@@ -823,21 +872,21 @@ class PitchView extends PositionComponent
       final t = sim.time - gt;
       final env = math.exp(-2.8 * t) * (0.75 + 0.25 * math.cos(16 * t));
       final b = sim.ball.pos;
-      final dist2 = (x - b.x) * (x - b.x) + (y - b.y) * (y - b.y);
+      final dist2 = (x + gx - b.x) * (x + gx - b.x) + (y - b.y) * (y - b.y);
       return 0.55 * env * math.exp(-dist2 / 0.9);
     }
 
     Vec3 back(double x, double y) => Vec3(x, y, d + nd + bulge(x, y));
 
     // Kalenin içinde çim gölgede kalır (derinlik hissi).
-    pr.fillPolygon(c, [
+    pr.fillPolygon(c, sh([
       Vec3(-hw, 0.005, d), Vec3(hw, 0.005, d), Vec3(hw, 0.005, d + nd), Vec3(-hw, 0.005, d + nd),
-    ], Paint()..color = const Color(0x38100820));
+    ]), Paint()..color = const Color(0x38100820));
 
     // Arka yüzün hafif beyaz dolgusu (ağ dokusu hissi).
-    pr.fillPolygon(c, [
+    pr.fillPolygon(c, sh([
       Vec3(-hw, 0, d + nd), Vec3(hw, 0, d + nd), Vec3(hw, backTop, d + nd), Vec3(-hw, backTop, d + nd),
-    ], Paint()..color = const Color(0x14FFFFFF));
+    ]), Paint()..color = const Color(0x14FFFFFF));
 
     final net = Paint()
       ..color = const Color(0x99FFFFFF)
@@ -846,12 +895,12 @@ class PitchView extends PositionComponent
     for (var x = -hw; x <= hw + 1e-6; x += cell) {
       for (var y = 0.0; y < backTop - 1e-6; y += cell) {
         final y1 = math.min(y + cell, backTop);
-        c.drawLine(pr.project(back(x, y)), pr.project(back(x, y1)), net);
+        c.drawLine(px(back(x, y)), px(back(x, y1)), net);
       }
     }
     for (var y = 0.0; y <= backTop + 1e-6; y += cell) {
       for (var x = -hw; x < hw - 1e-6; x += cell) {
-        c.drawLine(pr.project(back(x, y)), pr.project(back(x + cell, y)), net);
+        c.drawLine(px(back(x, y)), px(back(x + cell, y)), net);
       }
     }
     // Yan fileler.
@@ -859,25 +908,25 @@ class PitchView extends PositionComponent
       for (var t = 0.0; t <= 1.0001; t += 0.125) {
         final z = d + nd * t;
         final top = gh + (backTop - gh) * t;
-        c.drawLine(pr.project(Vec3(x, 0, z)), pr.project(Vec3(x, top, z)), net);
+        c.drawLine(px(Vec3(x, 0, z)), px(Vec3(x, top, z)), net);
       }
       for (var y = 0.0; y <= gh; y += cell) {
         final yb = math.min(y, backTop);
-        c.drawLine(pr.project(Vec3(x, y, d)), pr.project(Vec3(x, yb, d + nd)), net);
+        c.drawLine(px(Vec3(x, y, d)), px(Vec3(x, yb, d + nd)), net);
       }
     }
     // Üst file.
     for (var x = -hw; x <= hw + 1e-6; x += cell * 2) {
-      c.drawLine(pr.project(Vec3(x, gh, d)), pr.project(back(x, backTop)), net);
+      c.drawLine(px(Vec3(x, gh, d)), px(back(x, backTop)), net);
     }
     // Arka destek borusu.
     final bar = Paint()
       ..color = const Color(0xFFB0B8C0)
       ..strokeWidth = math.max(1.5, 0.05 * pr.ppm(Vec3(0, 0, d + nd)))
       ..strokeCap = StrokeCap.round;
-    c.drawLine(pr.project(Vec3(-hw, backTop, d + nd)), pr.project(Vec3(hw, backTop, d + nd)), bar);
+    c.drawLine(px(Vec3(-hw, backTop, d + nd)), px(Vec3(hw, backTop, d + nd)), bar);
     for (final x in const [-hw, hw]) {
-      c.drawLine(pr.project(Vec3(x, 0, d + nd)), pr.project(Vec3(x, backTop, d + nd)), bar);
+      c.drawLine(px(Vec3(x, 0, d + nd)), px(Vec3(x, backTop, d + nd)), bar);
     }
   }
 

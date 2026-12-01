@@ -398,6 +398,35 @@ void main() {
       expect((tp.wallX - mid).sign, isNot((wallMidNow - mid).sign));
     });
 
+    test('ikiz kaleci: iki kaleci ayrı yerde durur, ikisi de topu kurtarabilir', () {
+      final twin = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.twinKeeper});
+      final sim = FlightSim(twin);
+      expect(sim.twin, isNotNull);
+      expect((sim.twin!.homeX - sim.keeper.homeX).abs(), greaterThan(2.0));
+      expect(FlightSim(FreeKickSetup.standard(ballX: 0, wallCount: 0)).twin, isNull);
+      // Her kalecinin tam önüne, göğüs hizasında giden top kurtarılır.
+      for (final k in [sim.keeper, sim.twin!]) {
+        final shot = ShotFitter.aimAt(twin, Vec3(k.homeX, 1.2, 22), speed: 22);
+        expect(run(twin, shot), isNot(Outcome.goal), reason: 'x=${k.homeX}');
+      }
+    });
+
+    test('kayan kale: direkler ve kaleci yeni yere gider, gol çizgisi kayar', () {
+      final base = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.slidingGoal});
+      for (final gx in [-3.0, 3.0]) {
+        final st = base.withGoalX(gx);
+        final sim = FlightSim(st);
+        expect(sim.posts[0].a.x, closeTo(gx - FreeKickSetup.goalHalfWidth, 1e-9));
+        expect(sim.posts[1].a.x, closeTo(gx + FreeKickSetup.goalHalfWidth, 1e-9));
+        expect((sim.keeper.homeX - gx).abs(), lessThan(2.0));
+        // Kalenin yeni köşesine (eski kalenin dışı) atılan top gol; eski kalenin ortası (artık dışarı) gol değil.
+        final inside = ShotFitter.aimAt(st, Vec3(gx + (gx > 0 ? 3.0 : -3.0), 0.6, 22), speed: 26);
+        expect(run(st, inside), Outcome.goal, reason: 'gx=$gx içeri');
+        final old = ShotFitter.aimAt(st, Vec3(-gx, 1.0, 22), speed: 26);
+        expect(run(st, old), isNot(Outcome.goal), reason: 'gx=$gx eski yer');
+      }
+    });
+
     test('adrenalinli vuruş daha hızlıdır ve yine çizginin ucuna gider', () {
       final setup = FreeKickSetup.standard(wallCount: 0);
       final cam = Camera.forSetup(setup, 375, 812);

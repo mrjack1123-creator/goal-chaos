@@ -30,7 +30,7 @@ class Camera {
 
   factory Camera.forSetup(FreeKickSetup s, double w, double h) {
     final ball = s.ballStart;
-    final goal = Vec3(0, 0, s.distance);
+    final goal = Vec3(s.goalX, 0, s.distance);
     // Yatay düzlemde kaleden topa doğru birim yön.
     var dx = ball.x - goal.x, dz = ball.z - goal.z;
     final len = math.sqrt(dx * dx + dz * dz);
@@ -50,6 +50,17 @@ class Camera {
     if (focal > maxFocal) focal = maxFocal;
     final principalY = ballRow * h - focal * tanBall;
     return Camera._(w, h, pos, sinYaw, cosYaw, focal, principalY);
+  }
+
+  /// İki kamera arasında yumuşak geçiş (kayan kale şakasında kale kayarken bakış da kayar).
+  static Camera lerp(Camera a, Camera b, double t) {
+    double l(double x, double y) => x + (y - x) * t;
+    // Yön, açı üzerinden değil sin/cos üzerinden harmanlanır (aralar küçük, yeterince düzgün).
+    var sy = l(a.sinYaw, b.sinYaw), cy = l(a.cosYaw, b.cosYaw);
+    final n = math.sqrt(sy * sy + cy * cy);
+    sy /= n;
+    cy /= n;
+    return Camera._(b.width, b.screenHeight, a.pos.lerp(b.pos, t), sy, cy, l(a.focal, b.focal), l(a.principalY, b.principalY));
   }
 
   /// Dünya → kamera koordinatı (x sağ, y yukarı, z ileri).

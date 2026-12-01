@@ -24,6 +24,9 @@ class FreeKickSetup {
   /// Topun yana kayması (m); eksi = sol.
   final double ballX;
 
+  /// Kale ağzının ortası (m). Normalde 0; kayan kale şakasında kayar.
+  final double goalX;
+
   /// Topun kale çizgisine uzaklığı (m).
   final double distance;
   final int wallCount;
@@ -71,6 +74,7 @@ class FreeKickSetup {
     required this.distance,
     required this.wallCount,
     required this.wallX,
+    this.goalX = 0,
     this.wind = Vec3.zero,
     this.keeper = const KeeperSkill(),
     this.wallJumps = true,
@@ -81,6 +85,24 @@ class FreeKickSetup {
     this.lizardWall = false,
     this.trollKeeper = false,
   });
+
+  /// Aynı pozisyon, kale başka yerde (baraj ve top yerinde kalır).
+  FreeKickSetup withGoalX(double x) => FreeKickSetup(
+        ballX: ballX,
+        distance: distance,
+        wallCount: wallCount,
+        wallX: wallX,
+        goalX: x,
+        wind: wind,
+        keeper: keeper,
+        wallJumps: wallJumps,
+        giraffeIndex: giraffeIndex,
+        pranks: pranks,
+        bearKeeper: bearKeeper,
+        crocKeeper: crocKeeper,
+        lizardWall: lizardWall,
+        trollKeeper: trollKeeper,
+      );
 
   bool get hasGiraffe => giraffeIndex >= 0 && giraffeIndex < wallCount;
 
@@ -154,7 +176,13 @@ enum Prank {
   ice('BUZLU SAHA', 'Top yerde kayar, zıplamaz!'),
 
   /// Vuruş anında baraj topun öbür yanına ışınlanır.
-  teleportWall('IŞINLANAN BARAJ', 'Baraj vuruşta öbür yana geçer!');
+  teleportWall('IŞINLANAN BARAJ', 'Baraj vuruşta öbür yana geçer!'),
+
+  /// Kalede iki kaleci var.
+  twinKeeper('İKİZ KALECİ', 'Kalede iki kaleci var!'),
+
+  /// Kale her vuruştan önce başka yere kayar.
+  slidingGoal('KAYAN KALE', 'Kale her atıştan önce yer değiştirir!');
 
   const Prank(this.title, this.hint);
   final String title, hint;
@@ -202,6 +230,14 @@ class FlightSim {
   double spinAngle = 0, rollAngle = 0;
 
   late final Keeper keeper;
+
+  /// İkiz kaleci şakasında ikinci kaleci (yoksa null).
+  Keeper? twin;
+
+  /// Topu tutan kaleci (tutulduysa).
+  Keeper? _holder;
+
+  Iterable<Keeper> get keepers => [keeper, if (twin != null) twin!];
   final List<Body> wall = [];
   final List<Bone> posts;
   WallPose wallPose = WallPose.idle;
@@ -219,20 +255,30 @@ class FlightSim {
 
   FlightSim(this.setup, [Shot? shot])
       : ball = BallState(pos: setup.ballStart, vel: Vec3.zero),
-        posts = _posts(setup.distance) {
-    final keeperX = Keeper.bisectorX(setup.ballX, setup.distance, FreeKickSetup.goalHalfWidth,
-        setup.distance - 0.45,
-        wall: setup.wallCount > 0);
+        posts = _posts(setup.distance, setup.goalX) {
+    final gx = setup.goalX;
+    final keeperX = gx +
+        Keeper.bisectorX(setup.ballX - gx, setup.distance, FreeKickSetup.goalHalfWidth, setup.distance - 0.45,
+            wall: setup.wallCount > 0);
+    final twinOn = setup.pranks.contains(Prank.twinKeeper) && !setup.crocKeeper;
+    final x1 = twinOn ? (keeperX - 1.25).clamp(gx - 2.6, gx + 2.6) : keeperX;
     keeper = setup.crocKeeper
         // Timsahın başı uzak direğe doğru (falsolu şutlar çoğunlukla oraya gider).
         ? CrocKeeper(skill: setup.keeper, homeX: keeperX, z: setup.distance - 0.45, dir: setup.ballX <= 0 ? 1 : -1)
         : Keeper(
             skill: setup.keeper,
-            homeX: keeperX,
+            homeX: x1,
             z: setup.distance - 0.45,
             shape: setup.trollKeeper ? BodyShape.troll : (setup.bearKeeper ? BodyShape.bear : BodyShape.human),
             height: setup.trollKeeper ? 2.69 : 1.88,
           );
+    if (twinOn) {
+      twin = Keeper(
+        skill: setup.keeper,
+        homeX: (keeperX + 1.25).clamp(gx - 2.6, gx + 2.6),
+        z: setup.distance - 0.45,
+      );
+    }
     for (var i = 0; i < setup.wallCount; i++) {
       wall.add(Body());
     }
@@ -241,13 +287,13 @@ class FlightSim {
     if (shot != null) kick(shot);
   }
 
-  static List<Bone> _posts(double d) {
+  static List<Bone> _posts(double d, double gx) {
     const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
     const r = FreeKickSetup.postRadius;
     return [
-      Bone(Vec3(-hw, 0, d), Vec3(-hw, gh, d), r, Part.torso),
-      Bone(Vec3(hw, 0, d), Vec3(hw, gh, d), r, Part.torso),
-      Bone(Vec3(-hw, gh, d), Vec3(hw, gh, d), r, Part.torso),
+      Bone(Vec3(gx - hw, 0, d), Vec3(gx - hw, gh, d), r, Part.torso),
+      Bone(Vec3(gx + hw, 0, d), Vec3(gx + hw, gh, d), r, Part.torso),
+      Bone(Vec3(gx - hw, gh, d), Vec3(gx + hw, gh, d), r, Part.torso),
     ];
   }
 
@@ -293,7 +339,9 @@ class FlightSim {
     final poseWall = _lastSub || _ballNearWall;
     final poseKeeper = _lastSub || _ballNearKeeper;
     if (!kicked) {
-      keeper.idle(time, h, pose: _lastSub);
+      for (final k in keepers) {
+        k.idle(time, h, pose: _lastSub);
+      }
       if (poseWall) {
         _poseWall(_wallDt);
         _wallDt = 0;
@@ -302,9 +350,13 @@ class FlightSim {
     }
     final live = outcome == null;
     if (live) {
-      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0, wind: windAt(flightTime), pose: poseKeeper);
+      for (final k in keepers) {
+        k.step(flightTime, h, ball, ballLive: ball.vel.z > 0, wind: windAt(flightTime), pose: poseKeeper);
+      }
     } else {
-      keeper.settle(flightTime, h, pose: poseKeeper);
+      for (final k in keepers) {
+        k.settle(flightTime, h, pose: poseKeeper);
+      }
     }
     if (poseWall) {
       _poseWall(_wallDt);
@@ -313,7 +365,7 @@ class FlightSim {
 
     // Tutulan top kalecinin ellerinde kalır.
     if (caught) {
-      ball = BallState(pos: keeper.holdPoint, vel: Vec3.zero);
+      ball = BallState(pos: (_holder ?? keeper).holdPoint, vel: Vec3.zero);
       _trailTimer += h;
       return;
     }
@@ -452,27 +504,31 @@ class FlightSim {
         _register(Touch.post, s.pos);
       }
     }
-    final ck = keeper.body.touch(s.pos, r);
-    if (ck != null && outcome == null) {
-      final glove = ck.bone.part == Part.hand;
-      if (_catchable(s, ck)) {
-        // Tuttu: top iki elin arasına oturur.
-        caught = true;
-        keeper.holding = true;
+    for (final k in keepers) {
+      final ck = k.body.touch(s.pos, r);
+      if (ck == null) continue;
+      if (outcome == null) {
+        final glove = ck.bone.part == Part.hand;
+        if (_catchable(k, s, ck)) {
+          // Tuttu: top iki elin arasına oturur.
+          caught = true;
+          _holder = k;
+          k.holding = true;
+          _register(Touch.keeper, s.pos);
+          outcome = Outcome.saved;
+          _deadAt = time;
+          return BallState(pos: k.holdPoint, vel: Vec3.zero);
+        }
+        // Çeldi: eldiven topu emer ve dışarı doğru iter; vücut daha çok sektirir.
+        s = _bounce(s, ck, restitution: glove ? 0.35 : 0.5, friction: 0.3);
+        if (glove) {
+          final out = s.pos.x >= k.pelvis.x ? 1.0 : -1.0;
+          s = s.copyWith(vel: s.vel + Vec3(out * 2.5, 1.2, 0));
+        }
         _register(Touch.keeper, s.pos);
-        outcome = Outcome.saved;
-        _deadAt = time;
-        return BallState(pos: keeper.holdPoint, vel: Vec3.zero);
+      } else {
+        s = _bounce(s, ck, restitution: 0.4, friction: 0.3);
       }
-      // Çeldi: eldiven topu emer ve dışarı doğru iter; vücut daha çok sektirir.
-      s = _bounce(s, ck, restitution: glove ? 0.35 : 0.5, friction: 0.3);
-      if (glove) {
-        final out = s.pos.x >= keeper.pelvis.x ? 1.0 : -1.0;
-        s = s.copyWith(vel: s.vel + Vec3(out * 2.5, 1.2, 0));
-      }
-      _register(Touch.keeper, s.pos);
-    } else if (ck != null) {
-      s = _bounce(s, ck, restitution: 0.4, friction: 0.3);
     }
     for (final b in wall) {
       final cw = b.touch(s.pos, r);
@@ -485,7 +541,7 @@ class FlightSim {
   }
 
   /// Top iki ele birden ulaşıyor ve yeterince yavaş mı? (Tutulabilir mi?)
-  bool _catchable(BallState s, Contact c) {
+  bool _catchable(Keeper keeper, BallState s, Contact c) {
     final hl = keeper.body.bones[5].a, hr = keeper.body.bones[8].a;
     const reach = 0.36;
     if (s.pos.z > keeper.z + 0.15) return false; // top kalecinin arkasına geçmişse tutamaz
@@ -518,17 +574,17 @@ class FlightSim {
   BallState _collideNet(BallState s) {
     const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
     const nd = FreeKickSetup.netDepth, r = BallPhysics.radius;
-    final d = setup.distance;
+    final d = setup.distance, gx = setup.goalX;
     var p = s.pos, v = s.vel;
     final inDepth = p.z > d && p.z < d + nd + r;
-    final inside = p.x.abs() < hw && p.y < gh;
+    final inside = (p.x - gx).abs() < hw && p.y < gh;
     if (inDepth && inside) {
       if (p.z > d + nd - r && v.z > 0) {
         p = Vec3(p.x, p.y, d + nd - r);
         v = Vec3(v.x * 0.35, v.y * 0.35, -v.z * 0.12);
       }
-      if (p.x.abs() > hw - r && v.x * p.x > 0) {
-        p = Vec3(p.x.sign * (hw - r), p.y, p.z);
+      if ((p.x - gx).abs() > hw - r && v.x * (p.x - gx) > 0) {
+        p = Vec3(gx + (p.x - gx).sign * (hw - r), p.y, p.z);
         v = Vec3(-v.x * 0.15, v.y * 0.5, v.z * 0.5);
       }
       if (p.y > gh - r && v.y > 0) {
@@ -537,12 +593,12 @@ class FlightSim {
       }
     } else if (inDepth && p.y < gh) {
       // Yan file dışarıdan: top dışarı seker.
-      final outside = p.x.abs() - hw;
-      if (outside > 0 && outside < r && v.x * p.x < 0) {
-        p = Vec3(p.x.sign * (hw + r), p.y, p.z);
+      final outside = (p.x - gx).abs() - hw;
+      if (outside > 0 && outside < r && v.x * (p.x - gx) < 0) {
+        p = Vec3(gx + (p.x - gx).sign * (hw + r), p.y, p.z);
         v = Vec3(-v.x * 0.2, v.y * 0.5, v.z * 0.6);
       }
-    } else if (inDepth && p.x.abs() < hw && p.y > gh && p.y < gh + r && v.y < 0) {
+    } else if (inDepth && (p.x - gx).abs() < hw && p.y > gh && p.y < gh + r && v.y < 0) {
       // Üst fileye üstten düşen top.
       p = Vec3(p.x, gh + r, p.z);
       v = Vec3(v.x * 0.6, -v.y * 0.2, v.z * 0.6);
@@ -582,9 +638,11 @@ class FlightSim {
     const r = BallPhysics.radius;
     final p = ball.pos;
     // Top çizgiyi TAMAMEN geçtiyse gol.
-    if (p.z >= setup.distance + r && p.x.abs() < hw && p.y < gh) {
+    if (p.z >= setup.distance + r && (p.x - setup.goalX).abs() < hw && p.y < gh) {
       outcome = Outcome.goal;
-      keeper.sad = true;
+      for (final k in keepers) {
+        k.sad = true;
+      }
       offThePost = _touchedPost;
       topCorner = _isTopCorner(_crossing());
       _deadAt = time;
@@ -603,15 +661,15 @@ class FlightSim {
     return ball.pos;
   }
 
-  static bool _isTopCorner(Vec3 p) =>
-      p.y > 1.75 && p.x.abs() > FreeKickSetup.goalHalfWidth - 0.85;
+  bool _isTopCorner(Vec3 p) =>
+      p.y > 1.75 && (p.x - setup.goalX).abs() > FreeKickSetup.goalHalfWidth - 0.85;
 
   void _checkDead() {
     if (outcome != null) return;
     final p = ball.pos, v = ball.vel;
     final d = setup.distance;
     const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
-    final behind = p.z > d + 0.3 && !(p.x.abs() < hw && p.y < gh);
+    final behind = p.z > d + 0.3 && !((p.x - setup.goalX).abs() < hw && p.y < gh);
     final wide = p.x.abs() > 25 || p.z > d + 6;
     final bouncedBack = firstTouch != Touch.none && v.z < -0.5 && p.z < d - 0.6;
     final stopped = v.length < 0.8 && p.y < 0.2;
@@ -623,7 +681,9 @@ class FlightSim {
         Touch.none => Outcome.miss,
       };
       _deadAt = time;
-      keeper.cheering = outcome == Outcome.saved && !caught;
+      for (final k in keepers) {
+        k.cheering = outcome == Outcome.saved && !caught;
+      }
     }
   }
 
