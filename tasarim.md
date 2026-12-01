@@ -58,46 +58,35 @@ Renkli, canlı bir stadyumda, parmağınla topun izleyeceği eğriyi çizersin. 
 
 ## 4. Derinlik (4.2 "asgari işlev" reddine karşı)
 
-### 4.0 Sezon modu: ülkeni seç, kupayı kazan (YENİ ÖNERİ, onay bekliyor)
+### 4.0 Trol Kulesi (v0.9, onaylandı; Sezon modu ve Meydan Okumalar kaldırıldı)
 
-Oyunun ana modu. Ana menüde bayraklar sıralanır. Bir ülke seçersin ve o ülkeyi temsil eden karakterle bir sezon oynarsın.
+Oyunun tek ana modu. Oyun bütünüyle "trollük" üzerine kurulu: her kat seni şakacı engellerle zorlar.
 
-- **Ülkeler:** 1.0'da 24 ülke (ör. İngiltere, İskoçya, Galler, Türkiye, Almanya, Fransa, İspanya, İtalya, Brezilya, Arjantin, Japonya …). Futbolda "UK" diye tek bir takım yok; İngiltere, İskoçya, Galler ve Kuzey İrlanda ayrı ayrı yer alır.
-- **Karakter:** Seçtiğin ülkenin **bayrak renklerinde** bir forma giyer. Formada arma, logo ya da gerçek forma deseni yoktur, yalnızca bayrak renkleri kullanılır.
-- **Sezon yapısı:**
-  1. **Grup aşaması:** 4 ülkelik grupta 3 maç oynanır.
-  2. **Eleme turları:** Çeyrek final, yarı final, final.
-  3. Finali kazanırsan **Frikik Kupası** (*Free Kick Cup*) senin olur ve sezonu 1. bitirirsin. Kupa, Koleksiyon'daki kupa rafına konur.
-- **Bir maç nasıl oynanır:** 5 frikik atarsın, rakip de 5 frikik atar (rakibin atışlarını oyun hesaplar ve ekranda kısaca gösterir). Daha çok gol atan kazanır. Berabere biterse tek atışlık "ani ölüm" oynanır.
-- **Zorluk:** Rakip ülkenin gücü, kalecinin zekâsını, barajın boyunu ve rüzgârı belirler. Turlar ilerledikçe zorluk artar.
-- **Yıldızlar:** Her maçta görevlere göre 3 yıldıza kadar toplanır (kazanmak, doksana gol atmak, bonus koşulu). Toplanan yıldızlar toplar, iz renkleri ve stadyumları açar.
-- **Yeni sezon:** Kupayı kazanınca bir sonraki sezon biraz daha zor başlar (Sezon 2, Sezon 3 …). Her ülkeyle ayrı kupa kazanılabilir.
+- **Kule:** Katlar tek tek çıkılır. Gol atarsan bir üst kata çıkarsın.
+- **Deneme hakkı:** Her katta **3 deneme hakkın** var. Üçü de kaçarsa **kule biter**: ulaştığın kat skorundur, kule 1. kattan yeniden başlar. En yüksek kat rekoru cihazda saklanır.
+- **Trol şakaları:**
+  - Her kat 1–2 şaka getirir. Kat yükseldikçe şakalar birleşir.
+  - 1. ve 2. kat şakasızdır (ısınma).
+  - Şaka atıştan **önce** bir kartla gösterilir (ad ve kısa açıklama). Sürpriz yok, adil kalır.
+- **Boss katları:** 5. zürafa, 10. kertenkeleler, 15. timsah, 20. ayı, 25. trol ile kertenkeleler (son sınav). Ayrıntılar 4.6'da.
+- **Sonsuz kule:** 25. kattan sonra şakalar rastgele birleşir, boss'lar sırayla tekrar gelir. Amaç en yüksek kat rekoru.
 
-**Telif ve inceleme için kurallar:**
-- "Milli takım", federasyon adı, arma, gerçek forma, gerçek oyuncu adı yok. Yalnızca **ülke adı + bayrak** kullanılır.
-- Turnuvanın adı tamamen bizim: "Frikik Kupası" (*Free Kick Cup*). Genel, betimleyici bir ad; bir markaya ait değil. FIFA, Dünya Kupası, EURO ve benzeri adlar ya da çağrışımlar yok.
-- Bayraklar kodla, basit biçimde çizilir. Resmî görsel dosyası kullanılmaz.
-- Siyasi açıdan tartışmalı bölgeler listeye alınmaz. Bazı ülkelerin App Store'u bu konuda hassastır.
+**İlk altı şaka:**
 
-### 4.1 Meydan Okumalar: 4 stadyum × 12 bölüm = 48 bölüm
-*(Sezon modu ana mod; bu bölümler ikinci mod olur ve frikik becerisini öğreten bulmacalar gibi çalışır.)*
-Her stadyum yeni bir ortam ve yeni bir zorluk getirir (adlar ve görünüm tamamen bizim, gerçek bir stadyuma benzemez):
+| Şaka | Ne yapar |
+|---|---|
+| Ters falso | Çizdiğin eğrinin falsosu ters döner (top öbür yana kıvrılır) |
+| Fırtına | Rüzgâr uçuş sırasında yön değiştirir |
+| Buzlu saha | Yere değen top kayar, zıplamaz |
+| Işınlanan baraj | Vuruş anında baraj topun öbür yanına ışınlanır |
+| İkiz kaleci | Kalede iki kaleci var |
+| Kayan kale | Kale yavaşça sağa sola kayar |
 
-| Stadyum | Ortam | Yeni öğe |
-|---|---|---|
-| 1. Mahalle Sahası | Güneşli öğleden sonra, mavi gökyüzü | Temel: baraj, sabit kaleci, "doksan" yıldızları |
-| 2. Sahil Stadı | Deniz kenarı, rüzgârlı, bulutlu | Rüzgâr, zıplayan baraj |
-| 3. Gün Batımı Arenası | Turuncu-mor akşam ışığı | Akıllı kaleci, hareketli baraj, uzak mesafe |
-| 4. Gece Işıkları | Projektörler altında gece maçı | Her şey bir arada, dar açılar, "tek atış" bölümleri |
+**Sonra eklenebilecekler:** daralan kale, görünmez kaleci, lastik direk, seyirciden atılan balonlar, dev ya da mini top, saatli atış.
 
-Her bölümün bir görevi vardır, örneğin:
-- "Gol at" / "Sol üst doksana at" / "Barajın sağından dolandır" / "Rüzgâra karşı gol" / "3 atışta 2 gol" / "Direkten içeri".
-- **3 yıldız:** ① görevi yap, ② bir doksan hedefine değ, ③ bonus koşulu (ör. tek denemede, en az X falso).
-- Yeni stadyum, yeterli yıldız toplanınca açılır.
-
-### 4.2 Diğer modlar
-- **Günün Frikiği:** Her gün cihazın tarihine göre (internetsiz, sabit tohumla) üretilen bir meydan okuma ve en iyi skor.
-- **Antrenman:** Top yerini, barajı, rüzgârı ve kaleciyi serbestçe ayarlayıp deneme yaptığın mod.
+**Diğer modlar:**
+- **Günün Trolü:** Her gün tarihe göre aynı (internetsiz) bir kat.
+- **Antrenman:** Her şakayı ya da boss'u serbestçe dener.
 
 ### 4.3 Kaleci zekâsı
 - Tepki süresi, pozisyon alma (topun açısına göre kaleyi kapatma), topun nereye gideceğini *tahmin etme* ve bu tahmindeki hata payı.
@@ -126,7 +115,7 @@ Her bölümün bir görevi vardır, örneğin:
 - **Tribün:** Solda bizim taraftar (turkuaz/beyaz), ortada yumuşak tonlar, sağda rakip forma rengi; arka sıralar loş, üstte çatı gölgesi.
 - **Arayüz:** Sonuç yazısı mürekkep kenarlı, eğik ve çimin üstünde (aksiyonu kapatmaz). Ana menü: Oyna, Toplar (seçim, kilitliler gol sayısıyla), Ses aç/kapa, en iyi skor, toplam gol. Oyunda üst ortada menü düğmesi.
 - **Kayıt (cihazda):** toplam gol, en iyi skor, seçili top, ses tercihi. Toplar toplam golle açılır.
-- **Henüz yok:** Sezon modu (ülke seçimi, kupa), Meydan Okumalar, dil dosyası, OFL yazı tipi (indirmek için onay gerekiyor).
+- **Henüz yok:** Trol Kulesi şakalarının bir kısmı, Günün Trolü, dil dosyası, OFL yazı tipi (indirmek için onay gerekiyor). (Sezon modu ve Meydan Okumalar v0.9 ile kaldırıldı.)
 
 ### 4.4 Puan, seri ve tribün coşkusu
 - Gol: 100 · Doksan: +150 · Direkten içeri: +75 · Falso bonusu (eğriliğe göre en çok +80) · Barajın üstünden ya da yanından dolanma: +50.
@@ -158,12 +147,7 @@ Trol, son karşılaşmada kertenkele barajıyla birlikte gelir ("son sınav").
 
 - **Nerede çıkarlar:**
   - Şimdiki sonsuz oyunda her 5. frikik bir boss: 5. zürafa, 10. kertenkeleler, 15. timsah, 20. ayı, 25. trol; sonra rastgele. (Uygulanan: beşi de bu sırayla; 25. frikikte trol kertenkele barajıyla gelir. Sonrası "rastgele" değil, aynı sıra tekrar eder.)
-  - Meydan Okumalar'da her stadyumun 6. ve 12. bölümü:
-    - Mahalle Sahası: zürafa, timsah.
-    - Sahil Stadı: kertenkeleler, ayı.
-    - Gün Batımı Arenası: rüzgârlı zürafa; ayı ile kertenkeleler birlikte.
-    - Gece Işıkları: timsah; 12. bölümde trol ile kertenkeleler.
-  - Sezon modunda final maçının kalecisi bir boss.
+  - Trol Kulesi'nde (4.0) aynı katlarda: 5, 10, 15, 20, 25.
 - **Adil ve eğlenceli:**
   - Boss ilk kez gelince kısa bir ipucu kartı çıkar (ör. "Zürafanın bacak arası boş!").
   - Boss büyük bir yazı ve kendi sesiyle girer: kükreme, tıslama, homurdanma. Sesler kodla üretilir.
@@ -178,8 +162,8 @@ Trol, son karşılaşmada kertenkele barajıyla birlikte gelir ("son sınav").
 ## 5. Ekranlar
 
 1. **Açılış:** Doğrudan uygulamanın kendi gökyüzü renginde açılır (beyaz flaş yok), sonra ana menü gelir.
-2. **Ana menü:** Sezon (bayrak seçimi) · Meydan Okumalar · Günün Frikiği · Antrenman · Koleksiyon · Nasıl Oynanır · Ayarlar.
-3. **Stadyum/bölüm seçimi:** Yana kaydırılan stadyum kartları. Yıldızlar ve kilitler görünür.
+2. **Ana menü:** Trol Kulesi · Günün Trolü · Antrenman · Koleksiyon · Nasıl Oynanır · Ayarlar.
+3. **Kule ekranı:** Çıkılan katlar, sıradaki katın şakaları ve en yüksek kat rekoru.
 4. **Oyun:** Görev metni, rüzgâr oku, atış sayısı, skor/kombo, duraklatma düğmesi.
 5. **Sonuç:** Yıldızlar, puan dökümü, tekrar / sonraki bölüm.
 6. **Nasıl Oynanır:** 4–5 sayfalık, animasyonlu anlatım. Her an menüden açılabilir. İlk açılışta bölüm 1 de kısa bir rehber içerir.
@@ -266,6 +250,6 @@ Uygulamada hiçbir yerde "beta / test / placeholder" yazısı olmaz. Her düğme
 ## 12. Senin karar vermen gereken açık noktalar
 
 1. Bu tasarım genel olarak uygun mu?
-2. 48 bölüm ve 4 stadyum yeterli mi? (Önerim: 1.0 için evet. Sonraki sürümlerde yeni stadyum eklenebilir.)
+2. (Kapandı) Bölüm yapısı: 48 bölüm yerine Trol Kulesi (4.0).
 3. Önerilen 7 dil uygun mu?
 4. Kategori: **Oyunlar > Spor** (birincil), **Arcade** (ikincil). Uygun mu?

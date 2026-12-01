@@ -369,6 +369,35 @@ void main() {
       expect(highSaved, greaterThanOrEqualTo(3));
     });
 
+    test('trol şakaları: fırtına topu savurur, buzda top zıplamaz, baraj ışınlanır', () {
+      final calm = FreeKickSetup.standard(ballX: -2, wallCount: 0);
+      final shot = ShotFitter.aimAt(calm, const Vec3(0, 1.5, 22));
+      Vec3 at(FreeKickSetup s, Shot sh, double t) => (FlightSim(s, sh)..advance(t)).ball.pos;
+      // Fırtına: aynı vuruş, kale hizasında en az 30 cm başka yere gider.
+      final storm = FreeKickSetup.standard(ballX: -2, wallCount: 0, pranks: {Prank.storm});
+      expect((at(storm, shot, 0.8).x - at(calm, shot, 0.8).x).abs(), greaterThan(0.3));
+      // Buz: yere sertçe inen top neredeyse hiç zıplamaz.
+      final down = Shot(const Vec3(0, -3, 12), 0);
+      final ice = FreeKickSetup.standard(ballX: -2, wallCount: 0, pranks: {Prank.ice});
+      double peakAfterBounce(FreeKickSetup s) {
+        final sim = FlightSim(s, down);
+        var peak = 0.0;
+        for (var i = 0; i < 60; i++) {
+          sim.advance(1 / 120);
+          if (i > 12) peak = math.max(peak, sim.ball.pos.y);
+        }
+        return peak;
+      }
+
+      expect(peakAfterBounce(ice), lessThan(peakAfterBounce(calm) * 0.5));
+      // Işınlanan baraj: vuruştan sonra baraj ortası top–kale çizgisinin öbür yanına geçer.
+      final tp = FreeKickSetup.standard(ballX: -3, wallCount: 4, pranks: {Prank.teleportWall});
+      final sim = FlightSim(tp, shot)..advance(0.2);
+      final mid = tp.ballX * (1 - FreeKickSetup.wallDistance / tp.distance);
+      final wallMidNow = sim.wall.map((b) => b.bones[0].a.x).reduce((a, b) => a + b) / tp.wallCount;
+      expect((tp.wallX - mid).sign, isNot((wallMidNow - mid).sign));
+    });
+
     test('adrenalinli vuruş daha hızlıdır ve yine çizginin ucuna gider', () {
       final setup = FreeKickSetup.standard(wallCount: 0);
       final cam = Camera.forSetup(setup, 375, 812);

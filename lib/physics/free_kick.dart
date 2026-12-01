@@ -34,6 +34,9 @@ class FreeKickSetup {
   /// Baraj vuruş anında zıplar mı?
   final bool wallJumps;
 
+  /// Bu frikiğin trol şakaları.
+  final Set<Prank> pranks;
+
   /// Boss: barajda zürafa varsa onun sırası (-1 = yok).
   final int giraffeIndex;
 
@@ -72,6 +75,7 @@ class FreeKickSetup {
     this.keeper = const KeeperSkill(),
     this.wallJumps = true,
     this.giraffeIndex = -1,
+    this.pranks = const {},
     this.bearKeeper = false,
     this.crocKeeper = false,
     this.lizardWall = false,
@@ -99,6 +103,7 @@ class FreeKickSetup {
     bool croc = false,
     bool lizards = false,
     bool troll = false,
+    Set<Prank> pranks = const {},
   }) {
     final side = ballX <= 0 ? -1.0 : 1.0;
     final nearPost = side * goalHalfWidth;
@@ -115,6 +120,7 @@ class FreeKickSetup {
       crocKeeper: croc,
       lizardWall: lizards,
       trollKeeper: troll,
+      pranks: pranks,
       // Kertenkeleler her zaman zıplar (zayıf yanları da bu: altları açılır).
       wallJumps: lizards || wallJumps,
       // Zürafa barajın kaleye en yakın (iç) ucunda durur: üstten aşırtmayı keser.
@@ -135,6 +141,24 @@ class FreeKickSetup {
 }
 
 enum Outcome { goal, saved, wall, post, miss }
+
+/// Trol Kulesi şakaları (tasarım 4.0). Her kat 1–2 tanesini getirir.
+enum Prank {
+  /// Çizilen eğrinin falsosu ters döner (oyun tarafında, vuruş hesaplanırken).
+  reverseSpin('TERS FALSO', 'Falso ters döner!'),
+
+  /// Rüzgâr uçuş sırasında yön değiştirir.
+  storm('FIRTINA', 'Rüzgâr havada yön değiştirir!'),
+
+  /// Yere değen top kayar, zıplamaz.
+  ice('BUZLU SAHA', 'Top yerde kayar, zıplamaz!'),
+
+  /// Vuruş anında baraj topun öbür yanına ışınlanır.
+  teleportWall('IŞINLANAN BARAJ', 'Baraj vuruşta öbür yana geçer!');
+
+  const Prank(this.title, this.hint);
+  final String title, hint;
+}
 
 /// Barajdaki oyuncunun hâli (çizim de bunu kullanır).
 enum WallPose { idle, flinch, despair, cheer }
@@ -278,7 +302,7 @@ class FlightSim {
     }
     final live = outcome == null;
     if (live) {
-      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0, wind: setup.wind, pose: poseKeeper);
+      keeper.step(flightTime, h, ball, ballLive: ball.vel.z > 0, wind: windAt(flightTime), pose: poseKeeper);
     } else {
       keeper.settle(flightTime, h, pose: poseKeeper);
     }
@@ -294,7 +318,7 @@ class FlightSim {
       return;
     }
 
-    var next = BallPhysics.step(ball, h, wind: setup.wind);
+    var next = BallPhysics.step(ball, h, wind: windAt(flightTime));
     next = _collideBodies(next);
     next = _collideNet(next);
     next = _ground(next, h);
@@ -315,10 +339,15 @@ class FlightSim {
 
   void _poseWall(double h) {
     final t = flightTime;
+    // Işınlanan baraj: vuruştan 0,06 sn sonra baraj, top–kale ortası çizgisinin öbür yanına geçer.
+    if (kicked && t > 0.06 && wallShift == 0 && setup.pranks.contains(Prank.teleportWall) && setup.wallCount > 0) {
+      final mid = setup.ballX * (1 - FreeKickSetup.wallDistance / setup.distance);
+      wallShift = 2 * (mid - setup.wallX);
+    }
     final pose = _currentWallPose();
     wallPose = pose;
     for (var i = 0; i < setup.wallCount; i++) {
-      final x = setup.wallPlayerX(i);
+      final x = setup.wallPlayerX(i) + wallShift;
       final phase = i * 1.7;
       // Her oyuncunun kendi karakteri: zıplama anı ve gücü, el duruşu, tepki biçimi ve gecikmesi.
       const delays = [0.0, 0.045, 0.015, 0.06, 0.03];
@@ -522,14 +551,24 @@ class FlightSim {
   }
 
   /// Zemin: sekme, sürtünme, yuvarlanma.
+  /// O anki rüzgâr. Fırtına şakasında yön ve güç uçuş boyunca değişir (yana 6 m/sn'ye dek).
+  Vec3 windAt(double t) => setup.pranks.contains(Prank.storm)
+      ? Vec3(6.5 * math.sin(2.2 * t + setup.ballX), 0, 1.5 * math.cos(1.4 * t))
+      : setup.wind;
+
+  /// Işınlanan baraj: vuruştan hemen sonra barajın kaydığı mesafe (x).
+  double wallShift = 0;
+
   BallState _ground(BallState s, double h) {
     const r = BallPhysics.radius;
     if (s.pos.y > r) return s;
     var v = s.vel;
+    final ice = setup.pranks.contains(Prank.ice);
     if (v.y < -0.4) {
-      v = Vec3(v.x * 0.88, -v.y * 0.55, v.z * 0.88);
+      // Buzda top zıplamaz, hızını kaybetmeden kayar.
+      v = ice ? Vec3(v.x * 0.99, -v.y * 0.1, v.z * 0.99) : Vec3(v.x * 0.88, -v.y * 0.55, v.z * 0.88);
     } else {
-      final k = math.max(0.0, 1 - 1.1 * h);
+      final k = math.max(0.0, 1 - (ice ? 0.06 : 1.1) * h);
       v = Vec3(v.x * k, 0, v.z * k);
     }
     return BallState(pos: s.pos.withY(r), vel: v, spin: s.spin * 0.995);

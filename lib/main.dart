@@ -25,15 +25,31 @@ class _InkickAppState extends State<InkickApp> {
 
   @override
   Widget build(BuildContext context) {
+    // Oyun dikey telefon ekranı için tasarlandı. Geniş pencerede (bilgisayar tarayıcısı)
+    // ortada telefon oranlı bir alanda çizilir: hem doğru görünür hem de çizilecek piksel
+    // ~3 kat azalır (1920×955 pencerede saniyede 10 kare yerine çok daha akıcı).
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: GameWidget(
-        game: _game,
-        overlayBuilderMap: {
-          'menu': (context, InkickGame g) => MainMenu(game: g),
-          'pause': (context, InkickGame g) => PauseButton(game: g),
-        },
-        initialActiveOverlays: const ['pause', 'menu'],
+      child: ColoredBox(
+        color: const Color(0xFF0B1A33),
+        child: Center(
+          child: LayoutBuilder(builder: (context, c) {
+            const maxAspect = 0.62; // genişlik / yükseklik: en çok bu kadar geniş
+            final w = c.maxWidth > c.maxHeight * maxAspect ? c.maxHeight * maxAspect : c.maxWidth;
+            return ClipRect(child: SizedBox(
+              width: w,
+              height: c.maxHeight,
+              child: GameWidget(
+                game: _game,
+                overlayBuilderMap: {
+                  'menu': (context, InkickGame g) => MainMenu(game: g),
+                  'pause': (context, InkickGame g) => PauseButton(game: g),
+                },
+                initialActiveOverlays: const ['pause', 'menu'],
+              ),
+            ));
+          }),
+        ),
       ),
     );
   }

@@ -108,8 +108,35 @@ class InkickGame extends FlameGame {
   /// Şu anki uçuş adrenalinli (hızlı) şut mu?
   bool powerShot = false;
 
-  /// Kaçıncı frikik noktası; her 5.si boss (troll zürafa).
+  /// Kaçıncı frikik noktası (0'dan); Trol Kulesi'nde kat = spot + 1. Her 5. kat boss.
   int spot = 0;
+
+  /// Trol Kulesi (tasarım 4.0): şu anki kat, bu kattaki deneme hakkı, en yüksek kat rekoru.
+  int get floor => spot + 1;
+  int attemptsLeft = 3;
+  int bestFloor = 1;
+
+  /// Kule bitti yazısının başladığı an (−10: yok) ve o koşuda ulaşılan kat.
+  double towerOverAt = -10;
+  int towerOverFloor = 0;
+
+  /// Yeni katın şaka kartının başladığı an.
+  double floorIntroAt = -10;
+
+  /// [floor] katının şakaları. 1–2 şakasız; boss katları şakasız (boss yeter);
+  /// 3–9 her şaka bir kez tanıtılır; 11'den sonra ikişer şaka rastgele birleşir.
+  Set<Prank> pranksFor(int floor) {
+    if (floor <= 2 || floor % 5 == 0) return const {};
+    const intro = {3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall};
+    final first = intro[floor];
+    if (first != null) return {first};
+    final r = math.Random(floor * 7919 + _runSeed);
+    final all = [...Prank.values]..shuffle(r);
+    return floor < 11 ? {all.first} : {all[0], all[1]};
+  }
+
+  /// Her kule koşusu farklı şaka birleşimleri getirsin.
+  int _runSeed = 1;
   /// Boss'un giriş sesi (kükreme, tıslama, homurtu…).
   String get bossIntroSound => setup.trollKeeper
       ? 'growl'
@@ -190,6 +217,12 @@ class InkickGame extends FlameGame {
       }
     }
     // Geliştirme: ?boss=1 zürafa, 2 ayı, 3 timsah, 4 kertenkeleler, 5 trol: oyun doğrudan o boss'la açılır.
+    // Geliştirme: ?kat=N ile kule N. kattan başlar.
+    final katParam = kIsWeb ? int.tryParse(Uri.base.queryParameters['kat'] ?? '') : null;
+    if (katParam != null && katParam > 1) {
+      spot = katParam - 2;
+      _nextKick(newSpot: true);
+    }
     final bossParam = kIsWeb ? Uri.base.queryParameters['boss'] : null;
     if (const ['1', '2', '3', '4', '5'].contains(bossParam)) {
       spot = switch (bossParam) { '1' => 3, '4' => 8, '3' => 13, '5' => 23, _ => 18 }; // zürafa, kertenkele, timsah, trol, ayı
@@ -231,7 +264,9 @@ class InkickGame extends FlameGame {
 
   void shoot() {
     final power = adrenalineReady;
-    final shot = ShotFitter(setup, camera3d).fit(stroke, power: power);
+    var shot = ShotFitter(setup, camera3d).fit(stroke, power: power);
+    // Ters falso şakası: çizilen falso ters döner, top öbür yana kıvrılır.
+    if (shot != null && setup.pranks.contains(Prank.reverseSpin)) shot = Shot(shot.velocity, -shot.sideSpin);
     if (shot == null) {
       stroke.clear();
       return;
@@ -267,7 +302,10 @@ class InkickGame extends FlameGame {
         croc: croc,
         lizards: lizards,
         troll: troll,
+        pranks: pranksFor(spot + 1),
       );
+      attemptsLeft = 3;
+      if (setup.pranks.isNotEmpty) floorIntroAt = clock;
       if (boss) {
         bossIntroAt = clock;
         if (!menuOpen) Sound.play(bossIntroSound);
@@ -349,9 +387,27 @@ class InkickGame extends FlameGame {
       _resultTimer += dt;
       final wait = s.outcome == Outcome.goal ? HypeBanner.duration : 2.2;
       if (_resultTimer > wait) {
-        _nextKick(newSpot: s.outcome == Outcome.goal);
+        if (s.outcome == Outcome.goal) {
+          _nextKick(newSpot: true);
+        } else if (--attemptsLeft <= 0) {
+          _towerOver();
+        } else {
+          _nextKick(newSpot: false);
+        }
       }
     }
+  }
+
+  /// Üç deneme de kaçtı: kule biter. Rekor saklanır, kule 1. kattan yeniden başlar.
+  void _towerOver() {
+    towerOverFloor = floor;
+    towerOverAt = clock;
+    if (floor > bestFloor) bestFloor = floor;
+    saveProgress();
+    spot = -1;
+    streak = 0;
+    _runSeed = _rng.nextInt(1 << 20);
+    _nextKick(newSpot: true);
   }
 
   void _onOutcome(FlightSim s) {
@@ -447,6 +503,7 @@ class InkickGame extends FlameGame {
       crocHintSeen = p.getBool('ipucuTimsah') ?? false;
       lizardHintSeen = p.getBool('ipucuKertenkele') ?? false;
       trollHintSeen = p.getBool('ipucuTrol') ?? false;
+      bestFloor = p.getInt('enYuksekKat') ?? 1;
     } catch (_) {}
     for (var i = 0; i < BallDesign.all.length; i++) {
       if (ballUnlocked(i)) _unlockedSeen = i;
@@ -465,6 +522,7 @@ class InkickGame extends FlameGame {
       await p.setBool('ipucuTimsah', crocHintSeen);
       await p.setBool('ipucuKertenkele', lizardHintSeen);
       await p.setBool('ipucuTrol', trollHintSeen);
+      await p.setInt('enYuksekKat', bestFloor);
     } catch (_) {}
   }
 
@@ -480,6 +538,9 @@ class InkickGame extends FlameGame {
     if (bossKick && phase == Phase.aiming && (shots == 0 || clock - bossIntroAt < 5)) {
       bossIntroAt = clock;
       Sound.play(bossIntroSound);
+    }
+    if (phase == Phase.aiming && setup.pranks.isNotEmpty && (shots == 0 || clock - floorIntroAt < 5)) {
+      floorIntroAt = clock;
     }
     Sound.unlock();
   }
@@ -1047,6 +1108,25 @@ class Hud extends Component with HasGameReference<InkickGame> {
     _small.render(canvas, sub, Vector2(scoreRect.right - 14, scoreRect.center.dy),
         anchor: Anchor.centerRight);
 
+    // Sağ üst, puanın altında: kat ve deneme hakları (Trol Kulesi), altında bu katın şakaları.
+    {
+      final floorText = 'KAT ${game.floor}';
+      final fw = _score.getLineMetrics(floorText).width;
+      final r = Rect.fromLTWH(s.x - fw - 86, 58, fw + 74, 30);
+      _pill(canvas, r);
+      _score.render(canvas, floorText, Vector2(r.left + 12, r.center.dy), anchor: Anchor.centerLeft);
+      for (var i = 0; i < 3; i++) {
+        final on = i < game.attemptsLeft;
+        canvas.drawCircle(Offset(r.right - 46 + i * 15, r.center.dy), 5,
+            Paint()..color = on ? const Color(0xFFFFD23F) : const Color(0x55FFFFFF));
+      }
+      var y = r.bottom + 14;
+      for (final p in game.setup.pranks) {
+        _tiny.render(canvas, p.title, Vector2(r.right - 8, y), anchor: Anchor.centerRight);
+        y += 14;
+      }
+    }
+
     // Sol üst: tribün coşkusu çubuğu ve seri.
     final barRect = Rect.fromLTWH(14, 14, math.min(150, s.x * 0.38), 36);
     _pill(canvas, barRect);
@@ -1167,6 +1247,44 @@ class Hud extends Component with HasGameReference<InkickGame> {
             Paint()..color = Color.fromRGBO(20, 10, 40, 0.85 * a));
         hp.render(canvas, hint, Vector2(card.center.dx, card.center.dy), anchor: Anchor.center);
       }
+    }
+
+    // Yeni katın şaka kartı: "TROL ŞAKASI" ve her şakanın adı ile kısa açıklaması.
+    final pSince = game.clock - game.floorIntroAt;
+    if (!game.bossKick && game.setup.pranks.isNotEmpty && game.phase == Phase.aiming && pSince < 3.6) {
+      final a = pSince < 0.2 ? pSince / 0.2 : (pSince > 3.2 ? (3.6 - pSince) / 0.4 : 1.0);
+      final pr = game.setup.pranks.toList();
+      final y = s.y * 0.5;
+      final hgt = 58.0 + pr.length * 44;
+      canvas.drawRect(Rect.fromLTWH(0, y - hgt / 2, s.x, hgt), Paint()..color = Color.fromRGBO(70, 10, 90, 0.82 * a));
+      TextPaint(
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 5, color: Color.fromRGBO(255, 210, 63, a)),
+      ).render(canvas, 'TROL ŞAKASI · KAT ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
+      for (var i = 0; i < pr.length; i++) {
+        final cy = y - hgt / 2 + 62 + i * 44;
+        TextPaint(
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
+        ).render(canvas, pr[i].title, Vector2(s.x / 2, cy), anchor: Anchor.center);
+        TextPaint(
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color.fromRGBO(255, 230, 140, a)),
+        ).render(canvas, pr[i].hint, Vector2(s.x / 2, cy + 19), anchor: Anchor.center);
+      }
+    }
+
+    // Kule bitti: ulaşılan kat ve rekor.
+    final oSince = game.clock - game.towerOverAt;
+    if (oSince < 3.2) {
+      final a = oSince < 0.2 ? oSince / 0.2 : (oSince > 2.8 ? (3.2 - oSince) / 0.4 : 1.0);
+      final y = s.y * 0.42;
+      canvas.drawRect(Rect.fromLTWH(0, y - 56, s.x, 112), Paint()..color = Color.fromRGBO(20, 8, 30, 0.86 * a));
+      TextPaint(
+        style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic,
+            color: Color.fromRGBO(255, 80, 80, a), shadows: _shadow),
+      ).render(canvas, 'KULE BİTTİ!', Vector2(s.x / 2, y - 14), anchor: Anchor.center);
+      TextPaint(
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 255, 255, a)),
+      ).render(canvas, '${game.towerOverFloor}. KATA ÇIKTIN  ·  REKOR: ${game.bestFloor}. KAT',
+          Vector2(s.x / 2, y + 26), anchor: Anchor.center);
     }
 
     final sim = game.sim;

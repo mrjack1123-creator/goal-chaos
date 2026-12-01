@@ -131,6 +131,11 @@ $G = "C:\Users\gg\inkick-kaynaklar\base-characters\Universal Base Characters[Sta
 - **Web'de yazı tipi internetten iner.** Projede gömülü yazı tipi yok ve tarayıcı yazı tipini internetten indiriyor. Sırt numarası bu yüzden yazı tipi kullanmadan, 7 parçalı blok rakamlarla çiziliyor.
 - **Çıktıyı `head` gibi bir komuta borulamak araçları çökertebilir** (Windows'ta "Boru kapatılıyor" hatası). Çıktıyı `> /dev/null` ile atmak gerekiyor.
 
+### Hız ve tarayıcılar
+- **Oyunu Chrome'da dene.** Kullanıcının Google Chrome'unda oyun 60 kare/sn'nin üstünde çalışıyor. Brave'de ~23 kare (ekran kartı kullanılıyor, donanım hızlandırma açık; büyük ihtimalle Brave Shields'ın canvas/WebGL koruması ya da eklenti bağlantısı yavaşlatıyor). Uygulama içi tarayıcı paneli ~1 kare/sn: oynamaya uygun değil, yalnızca görüntü almak için.
+- **Dikey çerçeve:** `lib/main.dart` oyunu geniş pencerede ortada telefon oranlı (en çok 0,62 en/boy) bir alana kırpar. Bu, 1920×955 pencerede Brave'deki hızı ~10'dan ~23 kareye çıkardı ve oyunun tasarlandığı görünümü verir.
+- **Telefon hızı henüz bilinmiyor.** Masaüstü Chrome'daki 60+ kare telefonda aynı olmayabilir; gerçek cihazda ölçülmeli.
+
 ### Çalışma biçimi
 - **Uzaktan bakmak yetmez.** Oyunda oyuncular küçük göründüğü için formanın kötü olduğu fark edilmedi. Görsel bir iş "bitti" denmeden önce inceleme sayfasında **yakından, önden, yandan ve arkadan** bakılmalı ve bir de uç duruşlarda denenmeli.
 - **Kanıt gösterilmeli.** Her görsel düzeltmeden sonra önce/sonra ekran görüntüleri gösteriliyor.
@@ -176,6 +181,12 @@ $G = "C:\Users\gg\inkick-kaynaklar\base-characters\Universal Base Characters[Sta
   - Yetenek `trollSkill`. `KeeperSkill` iki yeni alan aldı: `maxRoll` (en çok yatış açısı) ve `minHandY` (el en alçak 1 m). Bu yüzden trol alt köşelere eğilemez.
   - Test: alt köşeler gol olur, üst direğe yakın toplar kurtarılır.
   - Model: sopa `glbfix --drop-mesh=mace` ile kaldırıldı. Duruş `glbpose troll idle 0` ile yazıldı. Ön kolun eklem adı garip: `_033`.
+- **Trol Kulesi (v0.9):**
+  - Kat = `spot + 1`. Her katta 3 deneme hakkı (`attemptsLeft`); üçü de kaçarsa `_towerOver`: rekor (`enYuksekKat`) saklanır, kule 1. kattan yeniden başlar.
+  - Şakalar `Prank` (`free_kick.dart`). Ters falso oyun tarafında, vuruşun falsosu ters çevrilerek yapılır. Fırtına `windAt(t)`, buz `_ground`, ışınlanan baraj `wallShift` ile.
+  - Kat başına şaka seçimi `pranksFor` (`inkick_game.dart`): 1–2 şakasız, boss katları şakasız, 3/4/6/7 tanıtım, 11'den sonra iki şaka.
+  - Kısayol: `?kat=N` ile N. kattan başlanır.
+  - Henüz yok: ikiz kaleci, kayan kale.
 - **Geliştirme kısayolları:**
   - `?boss=1`: oyun doğrudan zürafayla açılır; `?boss=2`: ayı kaleciyle; `?boss=3`: timsah kaleciyle; `?boss=4`: kertenkele barajıyla; `?boss=5`: trol ve kertenkelelerle (son sınav). `&fizik=1` bütün boss'larda kemikleri gösterir.
   - İnceleme sayfası `ayi_bakis.dart`: `?hayvan=timsah&lift=0..1&agiz=0..1`.
