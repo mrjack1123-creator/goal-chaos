@@ -53,6 +53,11 @@ class InkickGame extends FlameGame {
   bool _camReady = false;
   bool get goalSliding => _slideFrom != null;
 
+  /// Saatli atış şakası: nişan alma süresi (sn), geçen süre (eksi = kart gösterilirken bekleme).
+  static const timedShotSeconds = 8.0;
+  double aimTimer = 0, timeUpAt = -10;
+  int _balloonSeen = 0;
+
   Phase phase = Phase.aiming;
   /// Frikiğin dünyası: vuruştan önce de yaşar (kaleci yaylanır, baraj nefes alır).
   late FlightSim pitch = FlightSim(setup);
@@ -133,12 +138,17 @@ class InkickGame extends FlameGame {
   /// 3–9 her şaka bir kez tanıtılır; 11'den sonra ikişer şaka rastgele birleşir.
   Set<Prank> pranksFor(int floor) {
     if (floor <= 2 || floor % 5 == 0) return const {};
-    const intro = {3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall, 8: Prank.twinKeeper, 9: Prank.slidingGoal};
+    const intro = {3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall, 8: Prank.twinKeeper, 9: Prank.slidingGoal,
+      11: Prank.narrowGoal, 12: Prank.invisibleKeeper, 13: Prank.rubberPosts, 14: Prank.balloons,
+      16: Prank.giantBall, 17: Prank.miniBall, 18: Prank.timedShot};
     final first = intro[floor];
     if (first != null) return {first};
     final r = math.Random(floor * 7919 + _runSeed);
     final all = [...Prank.values]..shuffle(r);
-    return floor < 11 ? {all.first} : {all[0], all[1]};
+    final picked = floor < 11 ? {all.first} : {all[0], all[1]};
+    // Dev ve mini top aynı anda olmaz.
+    if (picked.contains(Prank.giantBall) && picked.contains(Prank.miniBall)) picked.remove(Prank.miniBall);
+    return picked;
   }
 
   /// Her kule koşusu farklı şaka birleşimleri getirsin.
@@ -368,6 +378,8 @@ class InkickGame extends FlameGame {
       _slideFrom = null;
     }
     pitch = FlightSim(setup);
+    _balloonSeen = 0;
+    aimTimer = newSpot ? -3.6 : -0.4;
     kicker = _makeKicker();
     _slowHold = 0;
     timeScale = 1;
@@ -400,6 +412,11 @@ class InkickGame extends FlameGame {
       }
       if (phase == Phase.aiming) kicker = _makeKicker();
     }
+    // Saatli atış: süre dolarsa atış hakkı yanar.
+    if (setup.pranks.contains(Prank.timedShot) && phase == Phase.aiming && !menuOpen && !goalSliding) {
+      aimTimer += dt;
+      if (aimTimer >= timedShotSeconds) _timeUp();
+    }
     _updateCamera(dt);
     final step = math.min(dt, 0.1) * timeScale;
     pitch.advance(step);
@@ -422,6 +439,12 @@ class InkickGame extends FlameGame {
       Sound.play('post', volume: 0.4 + hit.speed * 0.03);
       Sound.play('ooh', volume: 0.8);
     }
+    // Balon patladı: konfeti ve ses.
+    while (_balloonSeen < s.balloonPops.length) {
+      final at = s.balloonPops[_balloonSeen++];
+      celebration.sparks(zoomed(camera3d.project(at)));
+      Sound.play('snap', volume: 0.7);
+    }
     if (phase == Phase.flying) {
       // Top kaleye yaklaşırken tribün heyecanlanır.
       if (s.ball.pos.z > setup.distance * 0.6) _burst = math.max(_burst, 0.15);
@@ -438,6 +461,19 @@ class InkickGame extends FlameGame {
           _nextKick(newSpot: false);
         }
       }
+    }
+  }
+
+  /// Saatli atışta süre doldu: atış hakkı yanar.
+  void _timeUp() {
+    timeUpAt = clock;
+    streak = 0;
+    hype *= 0.6;
+    Sound.play('whistle', volume: 0.7);
+    if (--attemptsLeft <= 0) {
+      _towerOver();
+    } else {
+      _nextKick(newSpot: false);
     }
   }
 
@@ -506,7 +542,7 @@ class InkickGame extends FlameGame {
       // Ağır çekim: top kale ağzının 2 m önündeyken ve kaleye doğru giderken.
       final b = pitch.ball.pos;
       final near = b.z > d - 2.2 && b.z < d + 1.5 &&
-          (b.x - setup.goalX).abs() < FreeKickSetup.goalHalfWidth + 0.8 && b.y < FreeKickSetup.goalHeight + 0.8;
+          (b.x - setup.goalX).abs() < setup.goalHW + 0.8 && b.y < FreeKickSetup.goalHeight + 0.8;
       if (near && pitch.outcome == null) _slowHold = 0.5;
     }
     if (pitch.outcome != null) _slowHold -= dt;
@@ -639,7 +675,7 @@ class PitchView extends PositionComponent
     if (game.phase != Phase.aiming || game.menuOpen) return;
     final p = event.localPosition.toOffset();
     final ball = game.ballScreen;
-    final r = BallPhysics.radius * cam.pixelsPerMeter(setup.ballStart);
+    final r = setup.ballRadius * cam.pixelsPerMeter(setup.ballStart);
     // Çizgi topun üstünden ya da hemen yanından başlamalı.
     if ((p - ball).distance > r + 40) return;
     _drawing = true;
@@ -672,6 +708,9 @@ class PitchView extends PositionComponent
   void render(Canvas canvas) {
     final pr = Projector(cam);
     final w = game.pitch;
+    // Görünmez kaleci şakası: kaleci gol ya da kurtarışa dek çizilmez.
+    final hideKeeper = setup.pranks.contains(Prank.invisibleKeeper) && w.outcome == null;
+    final rubber = setup.pranks.contains(Prank.rubberPosts);
     final r3 = (_r3 != null && identical(_r3!.cam, cam)) ? _r3! : (_r3 = Renderer3D(cam));
 
     // 1) Güneşin yere düşürdüğü gölgeler (hepsi tek yolda: üst üste binince koyulaşmaz).
@@ -681,15 +720,15 @@ class PitchView extends PositionComponent
     final shadow = Path();
     for (final b in [
       ...w.posts,
-      ...w.keeper.body.bones,
-      if (w.twin != null) ...w.twin!.body.bones,
+      if (!hideKeeper) ...w.keeper.body.bones,
+      if (w.twin != null && !hideKeeper) ...w.twin!.body.bones,
       ...game.kicker.body.bones,
       for (final p in w.wall) ...p.bones,
     ]) {
       if (b.cosmetic) continue;
       r3.addShadow(shadow, b.a, b.b, b.r, b.rb);
     }
-    r3.addShadow(shadow, w.ball.pos, w.ball.pos, BallPhysics.radius);
+    r3.addShadow(shadow, w.ball.pos, w.ball.pos, setup.ballRadius);
     canvas.drawPath(shadow, Paint()
       ..color = const Color(0x66281046)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6));
@@ -708,7 +747,7 @@ class PitchView extends PositionComponent
       if (people == null || !people.show(slot, bones)) drawHuman(r3, bones, look);
     }
 
-    if (people == null) drawPosts(r3, posts);
+    if (people == null) drawPosts(r3, posts, color: rubber ? const Color(0xFFFF5A9E) : const Color(0xFFF4F6F8));
     final kp = w.keeper;
     if (kp is CrocKeeper) {
       if (people == null || !people.croc(kp.pelvis, kp.dir, kp.lift, kp.mouth, math.sin(game.clock * 1.1))) {
@@ -720,7 +759,7 @@ class PitchView extends PositionComponent
       if (people == null || !people.troll(w.keeper.body.bones)) drawHuman(r3, w.keeper.body.bones, game.keeperLook);
     } else if (setup.bearKeeper) {
       if (people == null || !people.bear(w.keeper.body.bones)) drawHuman(r3, w.keeper.body.bones, game.keeperLook);
-    } else {
+    } else if (!hideKeeper) {
       human('keeper', w.keeper.body.bones, game.keeperLook);
       // İkiz kaleci: aynı formada, aynı kişi gibi.
       if (w.twin != null) human('keeper2', w.twin!.body.bones, game.keeperLook);
@@ -742,14 +781,21 @@ class PitchView extends PositionComponent
     }
     if (people == null) {
       drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle,
-          fire: fire, design: BallDesign.all[game.ballDesign]);
+          fire: fire, design: BallDesign.all[game.ballDesign], radius: setup.ballRadius);
+      for (final b in w.balloons) {
+        if (b.popped) continue;
+        const cols = [Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFEC407A), Color(0xFFFB8C00)];
+        final col = cols[b.colorIndex % cols.length];
+        r3.sphere(b.at(w.time), b.radius, (n, _) => col, gloss: 0.8, segments: 16);
+      }
     }
     canvas.restore();
     _flush3D(canvas, r3);
     if (people != null) {
-      people.posts(posts);
+      people.posts(posts, rubber: rubber);
+      people.balloons(w.balloons, w.time);
       people.ball(w.ball.pos, w.spinAngle, w.rollAngle, BallDesign.all[game.ballDesign], game.ballDesign,
-          fire: fire);
+          fire: fire, scale: setup.ballScale);
       canvas.save();
       game.applyZoom(canvas);
       people.render(canvas, cam);
@@ -846,7 +892,7 @@ class PitchView extends PositionComponent
 
   /// Adrenalin: topun etrafında alev gibi parıltı.
   void _drawFireGlow(Canvas c, Projector pr, Vec3 pos) {
-    final r = BallPhysics.radius * pr.ppm(pos);
+    final r = setup.ballRadius * pr.ppm(pos);
     final pulse = 0.75 + 0.25 * math.sin(game.clock * 12);
     final cpos = pr.project(pos);
     c.drawCircle(cpos, r * 2.4 * pulse, Paint()
@@ -861,7 +907,8 @@ class PitchView extends PositionComponent
     // Kale kayabilir: ağ yerel x ile çizilir, ekrana kale ortası kadar kaydırılarak.
     Offset px(Vec3 v) => pr.project(Vec3(v.x + gx, v.y, v.z));
     List<Vec3> sh(List<Vec3> l) => [for (final v in l) Vec3(v.x + gx, v.y, v.z)];
-    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
+    final hw = setup.goalHW;
+    const gh = FreeKickSetup.goalHeight;
     const nd = FreeKickSetup.netDepth;
     const backTop = gh * 0.85;
 
@@ -904,7 +951,7 @@ class PitchView extends PositionComponent
       }
     }
     // Yan fileler.
-    for (final x in const [-hw, hw]) {
+    for (final x in [-hw, hw]) {
       for (var t = 0.0; t <= 1.0001; t += 0.125) {
         final z = d + nd * t;
         final top = gh + (backTop - gh) * t;
@@ -925,7 +972,7 @@ class PitchView extends PositionComponent
       ..strokeWidth = math.max(1.5, 0.05 * pr.ppm(Vec3(0, 0, d + nd)))
       ..strokeCap = StrokeCap.round;
     c.drawLine(px(Vec3(-hw, backTop, d + nd)), px(Vec3(hw, backTop, d + nd)), bar);
-    for (final x in const [-hw, hw]) {
+    for (final x in [-hw, hw]) {
       c.drawLine(px(Vec3(x, 0, d + nd)), px(Vec3(x, backTop, d + nd)), bar);
     }
   }
@@ -1334,6 +1381,33 @@ class Hud extends Component with HasGameReference<InkickGame> {
         style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 255, 255, a)),
       ).render(canvas, '${game.towerOverFloor}. KATA ÇIKTIN  ·  REKOR: ${game.bestFloor}. KAT',
           Vector2(s.x / 2, y + 26), anchor: Anchor.center);
+    }
+
+    // Saatli atış: kalan süre büyük sayıyla; son 3 saniyede kırmızı ve titrek.
+    if (game.setup.pranks.contains(Prank.timedShot) && game.phase == Phase.aiming && game.aimTimer >= 0) {
+      final left = (InkickGame.timedShotSeconds - game.aimTimer).clamp(0.0, 99.0);
+      final urgent = left <= 3;
+      final pulse = urgent ? 1 + 0.12 * math.sin(game.clock * 14) : 1.0;
+      TextPaint(
+        style: TextStyle(
+            fontSize: 56 * pulse,
+            fontWeight: FontWeight.w900,
+            fontStyle: FontStyle.italic,
+            color: urgent ? const Color(0xFFFF4D4D) : const Color(0xFFFFFFFF),
+            shadows: _shadow),
+      ).render(canvas, left.ceil().toString(), Vector2(s.x / 2, s.y * 0.52), anchor: Anchor.center);
+    }
+    final tuSince = game.clock - game.timeUpAt;
+    if (tuSince < 1.4) {
+      final a = tuSince < 0.15 ? tuSince / 0.15 : (tuSince > 1.0 ? (1.4 - tuSince) / 0.4 : 1.0);
+      TextPaint(
+        style: TextStyle(
+            fontSize: 38,
+            fontWeight: FontWeight.w900,
+            fontStyle: FontStyle.italic,
+            color: Color.fromRGBO(255, 77, 77, a),
+            shadows: _shadow),
+      ).render(canvas, 'ZAMAN DOLDU!', Vector2(s.x / 2, s.y * 0.52), anchor: Anchor.center);
     }
 
     final sim = game.sim;

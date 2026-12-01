@@ -128,7 +128,7 @@ class FreeKickSetup {
     Set<Prank> pranks = const {},
   }) {
     final side = ballX <= 0 ? -1.0 : 1.0;
-    final nearPost = side * goalHalfWidth;
+    final nearPost = side * halfWidthFor(pranks);
     final lineAtWall = ballX + (nearPost - ballX) * wallDistance / distance;
     final wallX = lineAtWall - side * (wallCount * wallPlayerWidth / 2 - 0.25);
     return FreeKickSetup(
@@ -150,7 +150,16 @@ class FreeKickSetup {
     );
   }
 
-  Vec3 get ballStart => Vec3(ballX, BallPhysics.radius, 0);
+  Vec3 get ballStart => Vec3(ballX, ballRadius, 0);
+
+  /// Daralan kale şakasında dar, yoksa normal yarım genişlik.
+  static const double narrowHalfWidth = 2.2;
+  static double halfWidthFor(Set<Prank> p) => p.contains(Prank.narrowGoal) ? narrowHalfWidth : goalHalfWidth;
+  double get goalHW => halfWidthFor(pranks);
+
+  /// Dev / mini top şakasında topun büyüklüğü (çarpışma ve çizim).
+  double get ballScale => pranks.contains(Prank.giantBall) ? 2.6 : (pranks.contains(Prank.miniBall) ? 0.5 : 1.0);
+  double get ballRadius => BallPhysics.radius * ballScale;
 
   double get wallHalfWidth => wallCount * wallPlayerWidth / 2;
 
@@ -182,10 +191,42 @@ enum Prank {
   twinKeeper('İKİZ KALECİ', 'Kalede iki kaleci var!'),
 
   /// Kale her vuruştan önce başka yere kayar.
-  slidingGoal('KAYAN KALE', 'Kale her atıştan önce yer değiştirir!');
+  slidingGoal('KAYAN KALE', 'Kale her atıştan önce yer değiştirir!'),
+
+  /// Kale çok dar.
+  narrowGoal('DARALAN KALE', 'Kale çok daraldı!'),
+
+  /// Kaleci görünmez (gol ya da kurtarışa dek).
+  invisibleKeeper('GÖRÜNMEZ KALECİ', 'Kaleci görünmez oldu!'),
+
+  /// Direkler lastik: top daha sert geri fırlar.
+  rubberPosts('LASTİK DİREK', 'Direkler lastik gibi fırlatır!'),
+
+  /// Kalenin önünde balonlar süzülür; topa değince patlar ve topu yavaşlatır.
+  balloons('BALONLAR', 'Tribünden balonlar geldi!'),
+
+  /// Top çok büyük.
+  giantBall('DEV TOP', 'Top kocaman oldu!'),
+
+  /// Top çok küçük.
+  miniBall('MİNİ TOP', 'Top minicik oldu!'),
+
+  /// Atış için süre var (oyun tarafında).
+  timedShot('SAATLİ ATIŞ', 'Süre dolmadan at!');
 
   const Prank(this.title, this.hint);
   final String title, hint;
+}
+
+/// Balonlar şakasındaki bir balon: yerinde hafifçe süzülür, topa değince patlar.
+class Balloon {
+  Balloon(this.home, this.radius, this.phase, this.colorIndex);
+  final Vec3 home;
+  final double radius, phase;
+  final int colorIndex;
+  bool popped = false;
+
+  Vec3 at(double t) => home + Vec3(math.sin(t * 0.9 + phase) * 0.45, math.sin(t * 1.4 + phase * 2) * 0.2, 0);
 }
 
 /// Barajdaki oyuncunun hâli (çizim de bunu kullanır).
@@ -234,6 +275,10 @@ class FlightSim {
   /// İkiz kaleci şakasında ikinci kaleci (yoksa null).
   Keeper? twin;
 
+  /// Balonlar şakasındaki balonlar ve patlayanların yerleri (ses/konfeti için).
+  final List<Balloon> balloons = [];
+  final List<Vec3> balloonPops = [];
+
   /// Topu tutan kaleci (tutulduysa).
   Keeper? _holder;
 
@@ -255,10 +300,23 @@ class FlightSim {
 
   FlightSim(this.setup, [Shot? shot])
       : ball = BallState(pos: setup.ballStart, vel: Vec3.zero),
-        posts = _posts(setup.distance, setup.goalX) {
+        posts = _posts(setup.distance, setup.goalX, setup.goalHW) {
+    if (setup.pranks.contains(Prank.balloons)) {
+      final rnd = math.Random((setup.distance * 100).round() ^ (setup.ballX * 1000).round());
+      const n = 4;
+      for (var i = 0; i < n; i++) {
+        final z = FreeKickSetup.wallDistance + 2.5 + (setup.distance - FreeKickSetup.wallDistance - 5) * (i + 0.5) / n;
+        final lineX = setup.ballX + (setup.goalX - setup.ballX) * z / setup.distance;
+        balloons.add(Balloon(
+            Vec3(lineX + (rnd.nextDouble() * 2 - 1) * 1.8, 1.0 + rnd.nextDouble() * 2.0, z),
+            0.38 + rnd.nextDouble() * 0.12,
+            rnd.nextDouble() * 6.28,
+            i * 2 + rnd.nextInt(2)));
+      }
+    }
     final gx = setup.goalX;
     final keeperX = gx +
-        Keeper.bisectorX(setup.ballX - gx, setup.distance, FreeKickSetup.goalHalfWidth, setup.distance - 0.45,
+        Keeper.bisectorX(setup.ballX - gx, setup.distance, setup.goalHW, setup.distance - 0.45,
             wall: setup.wallCount > 0);
     final twinOn = setup.pranks.contains(Prank.twinKeeper) && !setup.crocKeeper;
     final x1 = twinOn ? (keeperX - 1.25).clamp(gx - 2.6, gx + 2.6) : keeperX;
@@ -287,8 +345,8 @@ class FlightSim {
     if (shot != null) kick(shot);
   }
 
-  static List<Bone> _posts(double d, double gx) {
-    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
+  static List<Bone> _posts(double d, double gx, double hw) {
+    const gh = FreeKickSetup.goalHeight;
     const r = FreeKickSetup.postRadius;
     return [
       Bone(Vec3(gx - hw, 0, d), Vec3(gx - hw, gh, d), r, Part.torso),
@@ -491,7 +549,7 @@ class FlightSim {
   // ---------- Çarpışmalar ----------
 
   BallState _collideBodies(BallState s) {
-    const r = BallPhysics.radius;
+    final r = setup.ballRadius;
     for (var pi = 0; pi < posts.length; pi++) {
       final c = sphereVsBone(s.pos, r, posts[pi]);
       if (c != null) {
@@ -499,9 +557,21 @@ class FlightSim {
         if (speed > 0.5 && (postHits.isEmpty || time - postHits.last.time > 0.05)) {
           postHits.add(PostHit(pi, time, speed, s.pos));
         }
-        s = _bounce(s, c, restitution: 0.62, friction: 0.1);
+        // Lastik direk: top sertçe geri fırlar.
+        s = _bounce(s, c, restitution: setup.pranks.contains(Prank.rubberPosts) ? 1.5 : 0.62, friction: 0.1);
         _touchedPost = true;
         _register(Touch.post, s.pos);
+      }
+    }
+    // Balonlar: topa değen balon patlar, top biraz yavaşlar ve sapar.
+    for (final b in balloons) {
+      if (b.popped) continue;
+      final c = b.at(time), d = s.pos - c;
+      if (d.length < r + b.radius) {
+        b.popped = true;
+        balloonPops.add(c);
+        final n = d.length > 1e-6 ? d * (1 / d.length) : const Vec3(0, 1, 0);
+        s = s.copyWith(vel: s.vel * 0.82 + n * 1.2);
       }
     }
     for (final k in keepers) {
@@ -572,8 +642,10 @@ class FlightSim {
 
   /// File: içeri giren topu yumuşakça tutar; dışarıdan yan fileye çarpanı sektirir.
   BallState _collideNet(BallState s) {
-    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
-    const nd = FreeKickSetup.netDepth, r = BallPhysics.radius;
+    final hw = setup.goalHW;
+    const gh = FreeKickSetup.goalHeight;
+    const nd = FreeKickSetup.netDepth;
+    final r = setup.ballRadius;
     final d = setup.distance, gx = setup.goalX;
     var p = s.pos, v = s.vel;
     final inDepth = p.z > d && p.z < d + nd + r;
@@ -616,7 +688,7 @@ class FlightSim {
   double wallShift = 0;
 
   BallState _ground(BallState s, double h) {
-    const r = BallPhysics.radius;
+    final r = setup.ballRadius;
     if (s.pos.y > r) return s;
     var v = s.vel;
     final ice = setup.pranks.contains(Prank.ice);
@@ -634,8 +706,9 @@ class FlightSim {
 
   void _checkGoal() {
     if (outcome != null) return;
-    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
-    const r = BallPhysics.radius;
+    final hw = setup.goalHW;
+    const gh = FreeKickSetup.goalHeight;
+    final r = setup.ballRadius;
     final p = ball.pos;
     // Top çizgiyi TAMAMEN geçtiyse gol.
     if (p.z >= setup.distance + r && (p.x - setup.goalX).abs() < hw && p.y < gh) {
@@ -662,13 +735,14 @@ class FlightSim {
   }
 
   bool _isTopCorner(Vec3 p) =>
-      p.y > 1.75 && (p.x - setup.goalX).abs() > FreeKickSetup.goalHalfWidth - 0.85;
+      p.y > 1.75 && (p.x - setup.goalX).abs() > setup.goalHW - 0.85;
 
   void _checkDead() {
     if (outcome != null) return;
     final p = ball.pos, v = ball.vel;
     final d = setup.distance;
-    const hw = FreeKickSetup.goalHalfWidth, gh = FreeKickSetup.goalHeight;
+    final hw = setup.goalHW;
+    const gh = FreeKickSetup.goalHeight;
     final behind = p.z > d + 0.3 && !((p.x - setup.goalX).abs() < hw && p.y < gh);
     final wide = p.x.abs() > 25 || p.z > d + 6;
     final bouncedBack = firstTouch != Touch.none && v.z < -0.5 && p.z < d - 0.6;
@@ -690,7 +764,7 @@ class FlightSim {
   void _visualSpin(double h) {
     spinAngle += ball.spin.y * h;
     final ground = Vec3(ball.vel.x, 0, ball.vel.z).length;
-    rollAngle += ground / BallPhysics.radius * h * 0.25;
+    rollAngle += ground / setup.ballRadius * h * 0.25;
   }
 }
 

@@ -412,7 +412,7 @@ Color _galaxy(Vec3 l) {
 
 /// Top: seçili tasarımla, dönüşüyle birlikte çizilir.
 void drawBall(Renderer3D r, Vec3 pos, double spinAngle, double rollAngle,
-    {bool fire = false, BallDesign? design}) {
+    {bool fire = false, BallDesign? design, double radius = BallPhysics.radius}) {
   final d = design ?? BallDesign.all.first;
   final cs = math.cos(spinAngle), ss = math.sin(spinAngle);
   final cr = math.cos(rollAngle), sr = math.sin(rollAngle);
@@ -423,16 +423,16 @@ void drawBall(Renderer3D r, Vec3 pos, double spinAngle, double rollAngle,
     return Vec3(x1, y2, z2);
   }
 
-  r.sphere(pos, BallPhysics.radius, (n, _) {
+  r.sphere(pos, radius, (n, _) {
     final c = d.paint(local(n));
     return fire ? Color.lerp(c, const Color(0xFFFFB347), 0.35)! : c;
   }, gloss: d.gloss, segments: 20);
 }
 
 /// Direkler ve üst direk: parlak beyaz boru.
-void drawPosts(Renderer3D r, List<Bone> posts) {
+void drawPosts(Renderer3D r, List<Bone> posts, {Color color = const Color(0xFFF4F6F8)}) {
   for (final p in posts) {
-    r.capsule(p.a, p.b, p.r, null, color: const Color(0xFFF4F6F8), gloss: 0.9);
+    r.capsule(p.a, p.b, p.r, null, color: color, gloss: 0.9);
   }
 }
 

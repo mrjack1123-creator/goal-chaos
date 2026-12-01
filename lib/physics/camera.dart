@@ -46,7 +46,7 @@ class Camera {
     final tanGoal = (height - 1.0) / distGoal; // kale ağzının ortası (1 m)
     var focal = (ballRow - goalRow) * h / (tanBall - tanGoal);
     // Kale ekranın %85'inden geniş olmasın.
-    final maxFocal = 0.85 * w * distGoal / (2 * FreeKickSetup.goalHalfWidth);
+    final maxFocal = 0.85 * w * distGoal / (2 * s.goalHW);
     if (focal > maxFocal) focal = maxFocal;
     final principalY = ballRow * h - focal * tanBall;
     return Camera._(w, h, pos, sinYaw, cosYaw, focal, principalY);

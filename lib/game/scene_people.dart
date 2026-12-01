@@ -20,6 +20,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 import '../physics/ball.dart';
 import '../physics/body.dart';
 import '../physics/camera.dart';
+import '../physics/free_kick.dart' show Balloon;
 import '../physics/vec3.dart';
 import 'kit_texture.dart';
 import 'scene3d.dart';
@@ -277,6 +278,8 @@ class ScenePeople {
   final Map<String, _Person> _slots = {};
   final fs.Node _ball = fs.Node();
   final List<fs.Node> _posts = [];
+  final List<fs.PhysicallyBasedMaterial> _postMats = [];
+  final List<fs.Node> _balloonNodes = [];
   final Map<int, fs.Texture2D> _ballTex = {};
   fs.PhysicallyBasedMaterial? _ballMat;
 
@@ -402,16 +405,30 @@ class ScenePeople {
     _ball.mesh = fs.Mesh(fs.SphereGeometry(radius: BallPhysics.radius, segments: 28, rings: 16), _ballMat!);
     scene.add(_ball);
     for (var i = 0; i < 3; i++) {
+      final mat = fs.PhysicallyBasedMaterial()
+        ..baseColorFactor = vm.Vector4(0.95, 0.96, 0.97, 1)
+        ..roughnessFactor = 0.25
+        ..metallicFactor = 0;
+      final n = fs.Node(
+        mesh: fs.Mesh(fs.CylinderGeometry(bottomRadius: 1, topRadius: 1, height: 1, radialSegments: 20), mat),
+      );
+      _postMats.add(mat);
+      _posts.add(n);
+      scene.add(n);
+    }
+    // Balonlar şakası için balon havuzu (kullanılmayanlar gizli).
+    for (var i = 0; i < 6; i++) {
+      final c = _balloonColors[i];
       final n = fs.Node(
         mesh: fs.Mesh(
-          fs.CylinderGeometry(bottomRadius: 1, topRadius: 1, height: 1, radialSegments: 20),
+          fs.SphereGeometry(radius: 1, segments: 20, rings: 12),
           fs.PhysicallyBasedMaterial()
-            ..baseColorFactor = vm.Vector4(0.95, 0.96, 0.97, 1)
-            ..roughnessFactor = 0.25
+            ..baseColorFactor = vm.Vector4(c[0], c[1], c[2], 1)
+            ..roughnessFactor = 0.2
             ..metallicFactor = 0,
         ),
-      );
-      _posts.add(n);
+      )..visible = false;
+      _balloonNodes.add(n);
       scene.add(n);
     }
   }
@@ -581,7 +598,7 @@ class ScenePeople {
   }
 
   /// Topu çizer: tasarımın dokusu, dönüşü ve adrenalin rengi.
-  void ball(Vec3 pos, double spin, double roll, BallDesign design, int designIndex, {bool fire = false}) {
+  void ball(Vec3 pos, double spin, double roll, BallDesign design, int designIndex, {bool fire = false, double scale = 1}) {
     final tex = _ballTex[designIndex] ??= _makeBallTexture(design);
     final m = _ballMat!;
     if (!identical(m.baseColorTexture, tex)) m.baseColorTexture = tex;
@@ -596,7 +613,7 @@ class ScenePeople {
       -ss, -sr * cs, cr * cs, // 3. sütun: A·(0,0,1) = (−ss, −sr·cs, cr·cs)
     );
     final rot = vm.Quaternion.fromRotation(a.transposed())..normalize();
-    _ball.localTransform = vm.Matrix4.compose(_v(pos), rot, vm.Vector3.all(1));
+    _ball.localTransform = vm.Matrix4.compose(_v(pos), rot, vm.Vector3.all(scale));
   }
 
   fs.Texture2D _makeBallTexture(BallDesign d) {
@@ -620,7 +637,33 @@ class ScenePeople {
   }
 
   /// Direkler (titreme dahil, kemik olarak verilir).
-  void posts(List<Bone> posts) {
+  static const _balloonColors = [
+    [0.90, 0.22, 0.21], [0.99, 0.85, 0.21], [0.12, 0.53, 0.90],
+    [0.26, 0.63, 0.28], [0.93, 0.25, 0.48], [0.98, 0.55, 0.0],
+  ];
+
+  /// Balonlar şakası: patlamamış balonlar çizilir, patlayanlar gizlenir.
+  void balloons(List<Balloon> list, double t) {
+    for (var i = 0; i < _balloonNodes.length; i++) {
+      final n = _balloonNodes[i];
+      if (i >= list.length || list[i].popped) {
+        n.visible = false;
+        continue;
+      }
+      final b = list[i];
+      n.visible = true;
+      n.localTransform = vm.Matrix4.compose(
+          _v(b.at(t)), vm.Quaternion.identity(), vm.Vector3(b.radius * 0.9, b.radius * 1.1, b.radius * 0.9));
+      final m = n.mesh!.primitives.first.material as fs.PhysicallyBasedMaterial;
+      final c = _balloonColors[b.colorIndex % _balloonColors.length];
+      m.baseColorFactor = vm.Vector4(c[0], c[1], c[2], 1);
+    }
+  }
+
+  void posts(List<Bone> posts, {bool rubber = false}) {
+    for (final m in _postMats) {
+      m.baseColorFactor = rubber ? vm.Vector4(1, 0.35, 0.62, 1) : vm.Vector4(0.95, 0.96, 0.97, 1);
+    }
     for (var i = 0; i < _posts.length && i < posts.length; i++) {
       final p = posts[i];
       final d = _v(p.b - p.a);

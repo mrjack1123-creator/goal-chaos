@@ -427,6 +427,55 @@ void main() {
       }
     });
 
+    test('daralan kale: direkler içeri girer, dar kalenin dışına giden gol olmaz', () {
+      final narrow = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.narrowGoal});
+      final sim = FlightSim(narrow);
+      expect(sim.posts[1].a.x, closeTo(FreeKickSetup.narrowHalfWidth, 1e-9));
+      // Normal kalede gol olan köşe (x=3) dar kalenin dışında kalır.
+      final wide = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      expect(run(wide, ShotFitter.aimAt(wide, const Vec3(3.0, 0.6, 22), speed: 26)), Outcome.goal);
+      expect(run(narrow, ShotFitter.aimAt(narrow, const Vec3(3.0, 0.6, 22), speed: 26)), isNot(Outcome.goal));
+    });
+
+    test('lastik direk topu çok daha sert geri fırlatır', () {
+      double rebound(Set<Prank> pr) {
+        final st = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: pr);
+        final sim = FlightSim(st, ShotFitter.aimAt(st, const Vec3(-3.66, 1.0, 22), speed: 24));
+        for (var i = 0; i < 4000 && sim.postHits.isEmpty; i++) {
+          sim.advance(FlightSim.dt);
+        }
+        return sim.postHits.isEmpty ? -1 : sim.ball.vel.length;
+      }
+
+      final normal = rebound({}), rubber = rebound({Prank.rubberPosts});
+      expect(normal, greaterThan(0), reason: 'direğe çarpmadı');
+      expect(rubber, greaterThan(normal * 1.5));
+    });
+
+    test('balonlar: dört balon var, topa değen patlar ve topu yavaşlatır', () {
+      final st = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.balloons});
+      final sim = FlightSim(st);
+      expect(sim.balloons.length, 4);
+      expect(FlightSim(FreeKickSetup.standard(ballX: 0, wallCount: 0)).balloons, isEmpty);
+      // Bir balonun tam üstüne giden top onu patlatır.
+      final b = sim.balloons.first;
+      final shot = ShotFitter.aimAt(st, b.home, speed: 30);
+      final run1 = FlightSim(st, shot)..advance(4);
+      expect(run1.balloonPops, isNotEmpty);
+      expect(run1.balloons.any((x) => x.popped), isTrue);
+    });
+
+    test('dev ve mini top: yarıçap ve başlangıç yüksekliği değişir', () {
+      final big = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.giantBall});
+      final mini = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.miniBall});
+      final normal = FreeKickSetup.standard(ballX: 0, wallCount: 0);
+      expect(big.ballRadius, greaterThan(normal.ballRadius * 2));
+      expect(mini.ballRadius, lessThan(normal.ballRadius * 0.6));
+      expect(big.ballStart.y, closeTo(big.ballRadius, 1e-9));
+      // Dev top kalede yine gol olabilir (çizgiyi tamamen geçince).
+      expect(run(big, ShotFitter.aimAt(big, const Vec3(3.1, 2.0, 22), speed: 26)), Outcome.goal);
+    });
+
     test('adrenalinli vuruş daha hızlıdır ve yine çizginin ucuna gider', () {
       final setup = FreeKickSetup.standard(wallCount: 0);
       final cam = Camera.forSetup(setup, 375, 812);
