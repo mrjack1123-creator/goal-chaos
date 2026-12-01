@@ -65,11 +65,23 @@ class _Painter extends CustomPainter {
     final timsah = q['hayvan'] == 'timsah', trol = q['hayvan'] == 'trol';
     final lift = double.tryParse(q['lift'] ?? '') ?? 0.3, agiz = double.tryParse(q['agiz'] ?? '') ?? 0.6;
     const crocPelvis = Vec3(-0.5, CrocKeeper.crocPelvisY, 0);
-    final bones = timsah
+    // ?poz=uzgun: gol yemiş boss (kalecinin kendi tepkisi; birkaç adım ilerletilir).
+    List<Bone>? sadBones;
+    if (poz == 'uzgun' && !timsah) {
+      final k = Keeper(
+          skill: const KeeperSkill(), homeX: 0, z: 0,
+          shape: trol ? BodyShape.troll : BodyShape.bear, height: trol ? 2.69 : 1.88)
+        ..sad = true;
+      for (var i = 0; i < 40; i++) {
+        k.settle(i / 60, 1 / 60);
+      }
+      sadBones = k.body.bones;
+    }
+    final bones = sadBones ?? (timsah
         ? buildCrocodile(crocPelvis, 1, lift, agiz)
         : (trol
             ? buildHuman(pose, height: 2.69, keeper: true, shape: BodyShape.troll)
-            : buildHuman(pose, height: 1.88, keeper: true, shape: BodyShape.bear));
+            : buildHuman(pose, height: 1.88, keeper: true, shape: BodyShape.bear)));
     final aci = double.tryParse(q['aci'] ?? '') ?? 0.4;
     final uzak = double.tryParse(q['uzak'] ?? '') ?? 5.5;
     // Kamera ayının önünde (−z tarafı), [aci] kadar çevrilmiş, 1.3 m yükseklikte.

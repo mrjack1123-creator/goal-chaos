@@ -20,6 +20,8 @@ class Sound {
   static const _files = [
     'kick.wav', 'post.wav', 'net.wav', 'glove.wav', 'whistle.wav',
     'crowd.wav', 'cheer.wav', 'ooh.wav', 'pling.wav',
+    // Boss'lar: giriş ve gol yiyince.
+    'roar.wav', 'growl.wav', 'hiss.wav', 'chatter.wav', 'snort.wav', 'groan.wav', 'snap.wav', 'stomp.wav',
   ];
 
   static Future<void> load() async {

@@ -261,6 +261,30 @@ class Keeper {
 
   void _pose(double time, double dt) {
     final reach = (diving || holding) && !cheering;
+    // Gol yiyen boss'ların komik tepkisi (yalnızca görünüş; top artık ölü).
+    if (sad && identical(shape, BodyShape.bear)) {
+      // Ayı popo üstü yere oturur, patilerini başına koyar.
+      final sit = HumanPose(
+        pelvis: Vec3(_pelvis.x, 0.5, z),
+        legL: 1.35, legR: 1.25, kneeL: 0.2, kneeR: 0.35,
+        lean: 0.25 + 0.05 * math.sin(time * 3),
+        arms: ArmStyle.head, mouth: -1,
+      );
+      body.setPose(buildHuman(sit, height: height, keeper: true, shape: shape), dt);
+      return;
+    }
+    if (sad && identical(shape, BodyShape.troll)) {
+      // Trol öfkeyle tepinir: ayaklarını sırayla yere vurur, ellerini başına götürür.
+      final st = math.sin(time * 9);
+      final stomp = HumanPose(
+        pelvis: Vec3(_pelvis.x, Keeper.standPelvis + 0.06 * st.abs(), z),
+        legL: st > 0 ? 0.5 * st : 0, legR: st < 0 ? -0.5 * st : 0,
+        kneeL: st > 0 ? 0.8 * st : 0, kneeR: st < 0 ? -0.8 * st : 0,
+        arms: ArmStyle.head, mouth: 1,
+      );
+      body.setPose(buildHuman(stomp, height: height, keeper: true, shape: shape), dt);
+      return;
+    }
     final pose = HumanPose(
       pelvis: _pelvis,
       roll: _roll,

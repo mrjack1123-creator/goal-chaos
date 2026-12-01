@@ -345,9 +345,9 @@ class FlightSim {
             WallPose.idle => 0.08 * math.sin(time * 1.6),
             WallPose.flinch => 0.1,
             WallPose.cheer => 0.1 * math.sin(time * 9),
-            WallPose.despair => -0.2,
+            WallPose.despair => 0.22 * math.sin(time * 11), // "olamaz" diye başını sallar
           },
-          droop: pose == WallPose.despair ? 1 : 0,
+          droop: pose == WallPose.despair ? 0.55 : 0,
           hop: pose == WallPose.cheer ? 0.1 * math.sin(time * 8).abs() : 0,
           dir: setup.giraffeFacing,
         );

@@ -225,6 +225,104 @@ Float64List pling() {
   return normalize(x, 0.6);
 }
 
+// ---------- Boss sesleri ----------
+
+/// Testere dişi dalga (ses telleri gibi zengin).
+double saw(double phase) => 2 * (phase - phase.floorToDouble()) - 1;
+
+/// Hırıltılı, titreşimli ses: [f0] Hz'den [f1] Hz'ye, [rough] pürüz (genlik titreşimi).
+Float64List growlTone(double seconds, double f0, double f1, {double rough = 0.5, double breath = 0.3,
+    double attack = 0.15, double cutoff = 900}) {
+  final x = buf(seconds);
+  var ph = 0.0;
+  for (var i = 0; i < x.length; i++) {
+    final t = i / rate, u = t / seconds;
+    final f = f0 + (f1 - f0) * u + 6 * math.sin(2 * math.pi * 5.5 * t);
+    ph += f / rate;
+    final am = 1 - rough * 0.5 * (1 + math.sin(2 * math.pi * 23 * t + 3 * math.sin(2 * math.pi * 7 * t)));
+    final env = math.min(1.0, t / attack) * math.pow(1 - u, 0.7);
+    x[i] = (saw(ph) * am + noise() * breath) * env;
+  }
+  var y = lowpass(x, cutoff);
+  y = lowpass(y, cutoff * 1.3);
+  return y;
+}
+
+/// Ayı kükremesi: yükselip alçalan, ağızdan gelen derin bir ses.
+Float64List roar() {
+  final a = growlTone(1.6, 95, 70, rough: 0.6, breath: 0.45, attack: 0.18, cutoff: 1100);
+  final b = bandpass(a, 420, 1.2);
+  return normalize(Float64List.fromList([for (var i = 0; i < a.length; i++) a[i] + b[i] * 1.5]), 0.95);
+}
+
+/// Trol homurtusu: çok kalın, yuvarlanan bir hırıltı.
+Float64List growl() => normalize(growlTone(1.8, 58, 48, rough: 0.8, breath: 0.25, attack: 0.25, cutoff: 600), 0.95);
+
+/// Tıslama (timsah, kertenkele): yükselen, sonra sönen keskin hışırtı.
+Float64List hiss({double seconds = 1.2}) {
+  final x = buf(seconds);
+  for (var i = 0; i < x.length; i++) {
+    final t = i / rate, u = t / seconds;
+    x[i] = noise() * math.min(1.0, t / 0.06) * math.pow(1 - u, 1.5);
+  }
+  final y = bandpass(highpass(x, 2200), 5200, 0.8);
+  return normalize(y, 0.8);
+}
+
+/// Kertenkele cıvıltısı: üç kısa, art arda tıslama ve dil şaklaması.
+Float64List chatter() {
+  final x = buf(0.9);
+  for (final (start, len) in const [(0.0, 0.16), (0.24, 0.12), (0.42, 0.3)]) {
+    final h = hiss(seconds: len);
+    final o = (start * rate).round();
+    for (var i = 0; i < h.length && o + i < x.length; i++) {
+      x[o + i] += h[i];
+    }
+  }
+  return normalize(x, 0.8);
+}
+
+/// Zürafa burun sesi: kısa, havalı bir "pöf".
+Float64List snort() {
+  final x = buf(0.5);
+  for (var i = 0; i < x.length; i++) {
+    final t = i / rate;
+    final env = math.min(1.0, t / 0.02) * math.exp(-t * 9);
+    x[i] = noise() * env + 0.4 * math.sin(2 * math.pi * 130 * t) * env;
+  }
+  return normalize(bandpass(x, 900, 1.5), 0.8);
+}
+
+/// Ayının inlemesi (gol yedi): aşağı kayan, üzgün bir "ıııh".
+Float64List groan() => normalize(bandpass(growlTone(1.2, 140, 70, rough: 0.3, breath: 0.2, attack: 0.1, cutoff: 1400), 500, 0.9), 0.9);
+
+/// Timsah çene çarpması: iki sert "tak".
+Float64List snap() {
+  final x = buf(0.45);
+  for (final start in const [0.0, 0.16]) {
+    final o = (start * rate).round();
+    for (var i = 0; i < 1500 && o + i < x.length; i++) {
+      final t = i / rate;
+      x[o + i] += (noise() * 0.7 + math.sin(2 * math.pi * 1800 * t) * 0.5) * math.exp(-t * 90);
+    }
+  }
+  return normalize(highpass(x, 400), 0.9);
+}
+
+/// Trolün yere tepinmesi: iki derin gümleme.
+Float64List stomp() {
+  final x = buf(0.9);
+  for (final start in const [0.0, 0.38]) {
+    final o = (start * rate).round();
+    for (var i = 0; o + i < x.length && i < rate * 0.45; i++) {
+      final t = i / rate;
+      final f = 55 * math.exp(-t * 3);
+      x[o + i] += math.sin(2 * math.pi * f * t) * math.exp(-t * 9) + noise() * 0.3 * math.exp(-t * 40);
+    }
+  }
+  return normalize(lowpass(x, 400), 0.95);
+}
+
 void main() {
   write('kick', kick());
   write('post', post());
@@ -235,4 +333,13 @@ void main() {
   write('cheer', cheer());
   write('ooh', ooh());
   write('pling', pling());
+  // Boss'lar: giriş ve gol yiyince.
+  write('roar', roar());
+  write('growl', growl());
+  write('hiss', hiss());
+  write('chatter', chatter());
+  write('snort', snort());
+  write('groan', groan());
+  write('snap', snap());
+  write('stomp', stomp());
 }

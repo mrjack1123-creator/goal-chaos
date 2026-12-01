@@ -110,6 +110,28 @@ class InkickGame extends FlameGame {
 
   /// Kaçıncı frikik noktası; her 5.si boss (troll zürafa).
   int spot = 0;
+  /// Boss'un giriş sesi (kükreme, tıslama, homurtu…).
+  String get bossIntroSound => setup.trollKeeper
+      ? 'growl'
+      : setup.bearKeeper
+          ? 'roar'
+          : setup.crocKeeper
+              ? 'hiss'
+              : setup.lizardWall
+                  ? 'chatter'
+                  : 'snort';
+
+  /// Boss gol yiyince çalan komik ses (inleme, çene çarpması, tepinme…).
+  String get bossConcedeSound => setup.trollKeeper
+      ? 'stomp'
+      : setup.bearKeeper
+          ? 'groan'
+          : setup.crocKeeper
+              ? 'snap'
+              : setup.lizardWall
+                  ? 'hiss'
+                  : 'snort';
+
   bool get bossKick => setup.hasGiraffe || setup.bearKeeper || setup.crocKeeper || setup.lizardWall || setup.trollKeeper;
   double bossIntroAt = -10;
 
@@ -248,6 +270,7 @@ class InkickGame extends FlameGame {
       );
       if (boss) {
         bossIntroAt = clock;
+        if (!menuOpen) Sound.play(bossIntroSound);
         showBossHint = setup.trollKeeper
             ? !trollHintSeen
             : setup.lizardWall
@@ -355,6 +378,7 @@ class InkickGame extends FlameGame {
       adrenaline = math.min(1, adrenaline + Scoring.adrenalineGain(report.total));
       shake = (s.topCorner || bossKick || powerShot) ? 14 : 8;
       celebration.goal(big: s.topCorner || streak >= 3 || bossKick);
+      if (bossKick) Sound.play(bossConcedeSound, volume: 0.9);
     } else {
       streak = 0;
       hype *= 0.6;
@@ -453,7 +477,10 @@ class InkickGame extends FlameGame {
     menuOpen = false;
     overlays.remove('menu');
     // Boss girişi menü kapalıyken başlasın (menünün arkasında kaybolmasın).
-    if (bossKick && phase == Phase.aiming && (shots == 0 || clock - bossIntroAt < 5)) bossIntroAt = clock;
+    if (bossKick && phase == Phase.aiming && (shots == 0 || clock - bossIntroAt < 5)) {
+      bossIntroAt = clock;
+      Sound.play(bossIntroSound);
+    }
     Sound.unlock();
   }
 
