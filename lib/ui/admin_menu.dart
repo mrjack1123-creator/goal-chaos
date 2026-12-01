@@ -70,6 +70,16 @@ class _AdminPageState extends State<AdminPage> {
         ),
         _label('SEÇENEKLER'),
         UiButton(
+          label: g.autoPlay ? 'BOT OYNUYOR: AÇIK (izle)' : 'BOT OYNASIN (izle): KAPALI',
+          color: g.autoPlay ? uiTeal : uiPurple,
+          small: true,
+          onTap: () => setState(() {
+            g.autoPlay = !g.autoPlay;
+            if (g.autoPlay) g.testMode = true;
+          }),
+        ),
+        const SizedBox(height: 10),
+        UiButton(
           label: g.infiniteTries ? 'SINIRSIZ DENEME: AÇIK' : 'SINIRSIZ DENEME: KAPALI',
           color: g.infiniteTries ? uiTeal : uiPurple,
           small: true,
@@ -81,6 +91,7 @@ class _AdminPageState extends State<AdminPage> {
           color: uiPurple,
           small: true,
           onTap: () {
+            g.autoPlay = false;
             g.adminExit();
             setState(() {});
           },

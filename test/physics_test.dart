@@ -340,7 +340,7 @@ void main() {
     test('kertenkele barajı üstten aşırtmayı keser, yerden giden top altından geçer', () {
       final normal = FreeKickSetup.standard(ballX: 0, wallCount: 4);
       final liz = FreeKickSetup.standard(ballX: 0, wallCount: 4, lizards: true);
-      final wx = liz.wallX * 22 / FreeKickSetup.wallDistance;
+      final wx = liz.wallPlayerX(1) * 22 / FreeKickSetup.wallDistance; // bir kertenkelenin tam hizası
       // Normal barajın üstünden aşan (baraj hizasında ~2,4 m) top: kertenkeleler zıplayıp keser.
       final lob = ShotFitter.aimAt(normal, Vec3(wx, 2.0, 22));
       expect((FlightSim(normal, lob)..advance(0.9)).firstTouch, isNot(Touch.wall));

@@ -10,6 +10,7 @@ import 'package:flutter/painting.dart' show TextStyle, FontWeight, FontStyle, Sh
 
 import '../physics/ball.dart';
 import '../physics/body.dart';
+import '../physics/auto_player.dart';
 import '../physics/camera.dart';
 import '../physics/free_kick.dart';
 import '../physics/keeper.dart' show CrocKeeper;
@@ -278,6 +279,12 @@ class InkickGame extends FlameGame {
       spot = switch (bossParam) { '1' => 3, '4' => 8, '3' => 13, '5' => 23, _ => 18 }; // zürafa, kertenkele, timsah, trol, ayı
       _nextKick(newSpot: true);
     }
+    // Geliştirme: ?bot=1 ile bot oynar (test modu açılır, menü kapanır).
+    if (kIsWeb && Uri.base.queryParameters['bot'] == '1') {
+      testMode = true;
+      autoPlay = true;
+      closeMenu();
+    }
     add(StadiumBackdrop());
     add(PitchView());
     add(celebration = Celebration());
@@ -328,6 +335,23 @@ class InkickGame extends FlameGame {
       stroke.clear();
       return;
     }
+    _startShot(shot, power);
+  }
+
+  /// Test menüsü: bot kendi oynar (her durumu izlemek için). Test modunu açar.
+  bool autoPlay = false;
+  double _autoWait = 0;
+
+  void _autoPlayTick(double dt) {
+    if (!autoPlay || phase != Phase.aiming || menuOpen || goalSliding || _pendingShot != null) return;
+    _autoWait += dt;
+    // Kart ve boss girişi okunsun diye yeni katta daha uzun bekler.
+    if (_autoWait < (aimTimer < -1 ? 4.6 : 1.4)) return;
+    _autoWait = 0;
+    _startShot(AutoPlayer.pick(setup, pitch, _rng, 0.5), false);
+  }
+
+  void _startShot(Shot shot, bool power) {
     // Önce şutçu koşar; top, ayağı değdiği anda yola çıkar.
     _pendingShot = shot;
     _lastShot = shot;
@@ -399,6 +423,7 @@ class InkickGame extends FlameGame {
       _slideFrom = null;
     }
     pitch = FlightSim(setup);
+    _autoWait = 0;
     _balloonSeen = 0;
     aimTimer = newSpot ? -3.6 : -0.4;
     kicker = _makeKicker();
@@ -438,6 +463,7 @@ class InkickGame extends FlameGame {
       aimTimer += dt;
       if (aimTimer >= timedShotSeconds) _timeUp();
     }
+    _autoPlayTick(dt);
     _updateCamera(dt);
     final step = math.min(dt, 0.1) * timeScale;
     pitch.advance(step);
@@ -840,6 +866,7 @@ class PitchView extends PositionComponent
           canvas.drawLine(pa, pb, paint..strokeWidth = math.max(1.5, px.abs() * 2));
         }
       }
+      _drawCrocMarker(canvas);
       canvas.restore();
     }
     canvas.save();
@@ -1001,6 +1028,33 @@ class PitchView extends PositionComponent
     for (final x in [-hw, hw]) {
       c.drawLine(px(Vec3(x, 0, d + nd)), px(Vec3(x, backTop, d + nd)), bar);
     }
+  }
+
+  /// Timsah boss'u alçakta yattığı ve barajın arkasında kaldığı için zor seçilir: üstünde
+  /// nabız gibi atan kırmızı bir ok ve adı durur (3B sahnenin üstüne çizilir).
+  void _drawCrocMarker(Canvas c) {
+    final k = game.pitch.keeper;
+    if (k is! CrocKeeper || game.pitch.outcome != null) return;
+    final pulse = 0.6 + 0.4 * math.sin(game.clock * 6);
+    final tip = cam.project(Vec3(k.pelvis.x, 1.0, k.pelvis.z));
+    final bob = 4 * math.sin(game.clock * 6);
+    final y = tip.dy - 6 + bob;
+    c.drawPath(
+        Path()
+          ..moveTo(tip.dx - 11, y - 18)
+          ..lineTo(tip.dx + 11, y - 18)
+          ..lineTo(tip.dx, y)
+          ..close(),
+        Paint()..color = Color.fromRGBO(255, 70, 70, 0.55 + 0.4 * pulse));
+    TextPaint(
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 1.5,
+        color: Color.fromRGBO(255, 150, 150, 0.8 + 0.2 * pulse),
+        shadows: const [Shadow(blurRadius: 4, color: Color(0xCC000000), offset: Offset(0, 1))],
+      ),
+    ).render(c, 'TİMSAH', Vector2(tip.dx, y - 28), anchor: Anchor.center);
   }
 
   /// Topun arkasında parlayan, gittikçe incelen iz.
@@ -1408,19 +1462,19 @@ class Hud extends Component with HasGameReference<InkickGame> {
       final a = pSince < 0.2 ? pSince / 0.2 : (pSince > 3.2 ? (3.6 - pSince) / 0.4 : 1.0);
       final pr = game.setup.pranks.toList();
       final y = s.y * 0.5;
-      final hgt = 58.0 + pr.length * 44;
+      final hgt = 68.0 + pr.length * 58;
       canvas.drawRect(Rect.fromLTWH(0, y - hgt / 2, s.x, hgt), Paint()..color = Color.fromRGBO(70, 10, 90, 0.82 * a));
       TextPaint(
         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 5, color: Color.fromRGBO(255, 210, 63, a)),
       ).render(canvas, 'TROL ŞAKASI · KAT ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
       for (var i = 0; i < pr.length; i++) {
-        final cy = y - hgt / 2 + 62 + i * 44;
+        final cy = y - hgt / 2 + 70 + i * 58;
         TextPaint(
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
+          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
         ).render(canvas, pr[i].title, Vector2(s.x / 2, cy), anchor: Anchor.center);
         TextPaint(
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color.fromRGBO(255, 230, 140, a)),
-        ).render(canvas, pr[i].hint, Vector2(s.x / 2, cy + 19), anchor: Anchor.center);
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
+        ).render(canvas, pr[i].hint, Vector2(s.x / 2, cy + 25), anchor: Anchor.center);
       }
     }
 

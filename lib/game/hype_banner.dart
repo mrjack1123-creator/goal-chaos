@@ -67,7 +67,7 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
     final enter = _ease(_t / 0.3);
     final fade = _t > duration - 0.35 ? (duration - _t) / 0.35 : 1.0;
     final lines = r.items.length + (r.multiplier > 1 ? 1 : 0);
-    final panelH = 108.0 + lines * 22;
+    final panelH = 128.0 + lines * 22;
     final panelW = math.min(s.x - 28, 380.0);
     final left = (s.x - panelW) / 2;
     final top = s.y - panelH - 26 + (1 - enter) * (panelH + 40);

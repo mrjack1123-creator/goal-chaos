@@ -12,11 +12,9 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:inkick/physics/ball.dart';
+import 'package:inkick/physics/auto_player.dart';
 import 'package:inkick/physics/free_kick.dart';
-import 'package:inkick/physics/shot_fitter.dart';
 import 'package:inkick/physics/tower.dart';
-import 'package:inkick/physics/vec3.dart';
 
 class _Level {
   final String name;
@@ -25,61 +23,6 @@ class _Level {
 }
 
 const _levels = [_Level('usta', 0.15), _Level('iyi', 0.4), _Level('orta', 0.8), _Level('acemi', 1.3)];
-
-/// Atış, barajın üstünden ya da yanından geçiyor mu? (Topun barajın hizasındaki yeri.)
-bool _clearsWall(FreeKickSetup st, Shot shot) {
-  if (st.wallCount == 0) return true;
-  final tr = ShotFitter.trajectory(st, shot);
-  Vec3? at;
-  for (var i = 1; i < tr.length; i++) {
-    if (tr[i].z >= FreeKickSetup.wallDistance) {
-      at = tr[i - 1].lerp(tr[i], (FreeKickSetup.wallDistance - tr[i - 1].z) / (tr[i].z - tr[i - 1].z));
-      break;
-    }
-  }
-  if (at == null) return true;
-  for (var i = 0; i < st.wallCount; i++) {
-    var h = st.lizardWall ? 2.35 : FreeKickSetup.wallPlayerHeight(i);
-    if (st.hasGiraffe && i == st.giraffeIndex) h = FreeKickSetup.giraffeHeight;
-    if ((at.x - st.wallPlayerX(i)).abs() < FreeKickSetup.wallPlayerWidth / 2 + BallPhysics.radius && at.y < h + 0.15) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/// Bir oyuncunun bu pozisyon için seçeceği atış.
-Shot _pickShot(FreeKickSetup st, FlightSim probe, math.Random rng, double sigma) {
-  final gx = st.goalX, hw = st.goalHW;
-  final invisible = st.pranks.contains(Prank.invisibleKeeper);
-  final keepers = [for (final k in probe.keepers) k.homeX];
-  final spinSign = st.pranks.contains(Prank.reverseSpin) ? -1.0 : 1.0; // kartı okudu: telafi eder
-  Shot? best;
-  var bestScore = -1e9;
-  for (var tries = 0; tries < 8; tries++) {
-    final tx = gx + (rng.nextDouble() * 2 - 1) * (hw - 0.35);
-    // Çoğunlukla köşelere: üst köşe ya da alt köşe.
-    final ty = rng.nextDouble() < 0.5 ? 1.7 + rng.nextDouble() * 0.6 : 0.3 + rng.nextDouble() * 0.9;
-    final spin = (rng.nextDouble() * 2 - 1) * 30 * spinSign;
-    final nx = tx + (rng.nextDouble() * 2 - 1) * sigma;
-    final ny = ty + (rng.nextDouble() * 2 - 1) * sigma * 0.6;
-    final speed = 22 + rng.nextDouble() * 6;
-    final shot = ShotFitter.aimAt(st, Vec3(nx, ny.clamp(0.1, 3.0), st.distance), speed: speed, spin: spin);
-    if (!_clearsWall(st, shot)) continue;
-    // Kaleciden ne kadar uzak? (Görünmezse bilmez.)
-    var score = rng.nextDouble();
-    if (!invisible) {
-      score = keepers.map((k) => (tx - k).abs()).reduce(math.min);
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = shot;
-    }
-    if (score > 1.5) break; // yeterince iyi
-  }
-  // Hiçbiri barajı aşmadıysa yüksek bir şut dener.
-  return best ?? ShotFitter.aimAt(st, Vec3(gx, 2.0, st.distance), speed: 24, spin: 0);
-}
 
 void main() {
   final enabled = Platform.environment['DENGE'] != null;
@@ -110,7 +53,7 @@ void main() {
                 : (st.pranks.isEmpty ? '—' : st.pranks.map((p) => p.title).join(' + '));
           }
           final probe = FlightSim(st);
-          final shot = _pickShot(st, probe, rng, lv.sigma);
+          final shot = AutoPlayer.pick(st, probe, rng, lv.sigma);
           final sim = FlightSim(st, shot);
           while (sim.outcome == null && sim.time < 5) {
             sim.advance(0.05);

@@ -130,7 +130,8 @@ class FreeKickSetup {
     final side = ballX <= 0 ? -1.0 : 1.0;
     final nearPost = side * halfWidthFor(pranks);
     final lineAtWall = ballX + (nearPost - ballX) * wallDistance / distance;
-    final wallX = lineAtWall - side * (wallCount * wallPlayerWidth / 2 - 0.25);
+    final spacing = lizards ? lizardSpacing : wallPlayerWidth;
+    final wallX = lineAtWall - side * (wallCount * spacing / 2 - 0.25);
     return FreeKickSetup(
       ballX: ballX,
       distance: distance,
@@ -161,14 +162,18 @@ class FreeKickSetup {
   double get ballScale => pranks.contains(Prank.giantBall) ? 1.5 : (pranks.contains(Prank.miniBall) ? 0.8 : 1.0);
   double get ballRadius => BallPhysics.radius * ballScale;
 
-  double get wallHalfWidth => wallCount * wallPlayerWidth / 2;
+  /// Barajdaki oyuncuların aralığı: kertenkele adamlar geniştir (iç içe girmesinler).
+  static const double lizardSpacing = 0.95;
+  double get wallSpacing => lizardWall ? lizardSpacing : wallPlayerWidth;
+
+  double get wallHalfWidth => wallCount * wallSpacing / 2;
 
   /// Barajdaki i. oyuncunun boyu (her biri biraz farklı: 1,79–1,91 m).
   static double wallPlayerHeight(int i) => 1.79 + ((i * 37) % 5) * 0.03;
 
   /// Barajdaki i. oyuncunun ortası (x).
   double wallPlayerX(int i) =>
-      wallX + (i - (wallCount - 1) / 2) * wallPlayerWidth;
+      wallX + (i - (wallCount - 1) / 2) * wallSpacing;
 }
 
 enum Outcome { goal, saved, wall, post, miss }

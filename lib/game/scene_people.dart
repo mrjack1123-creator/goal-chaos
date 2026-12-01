@@ -368,7 +368,9 @@ class ScenePeople {
       // Zürafa modeli yoksa boss eski çizimle görünür.
     }
     try {
-      final b = _Person(await fs.loadScene('assets/models/animals/bear.glb'), names: _bearNames);
+      final bm = await fs.loadScene('assets/models/animals/bear.glb');
+      _brighten(bm, 1.8); // koyu tüyler kale arkasında kayboluyordu
+      final b = _Person(bm, names: _bearNames);
       b.holder.visible = false;
       sp.scene.add(b.holder);
       sp._bear = b;
@@ -376,7 +378,9 @@ class ScenePeople {
       // Ayı modeli yoksa ayı kaleci eski çizimle (iri insan) görünür.
     }
     try {
-      final t = _Person(await fs.loadScene('assets/models/animals/troll.glb'), names: _trollNames);
+      final tm = await fs.loadScene('assets/models/animals/troll.glb');
+      _brighten(tm, 1.5);
+      final t = _Person(tm, names: _trollNames);
       t.holder.visible = false;
       sp.scene.add(t.holder);
       sp._troll = t;
@@ -389,7 +393,9 @@ class ScenePeople {
       // Kertenkele modeli yoksa baraj eski çizimle (iri insanlar) görünür.
     }
     try {
-      final c = _Croc(await fs.loadScene('assets/models/animals/alligator.glb'));
+      final cm = await fs.loadScene('assets/models/animals/alligator.glb');
+      _brighten(cm, 1.25);
+      final c = _Croc(cm);
       c.holder.visible = false;
       sp.scene.add(c.holder);
       sp._croc = c;
@@ -498,6 +504,20 @@ class ScenePeople {
     p.holder.visible = false;
     scene.add(p.holder);
     return p;
+  }
+
+  /// Koyu hayvan modellerini aydınlatır (dokunun rengini [k] kat çarpar).
+  static void _brighten(fs.Node root, double k) {
+    for (final pr in root.mesh?.primitives ?? const <fs.MeshPrimitive>[]) {
+      final m = pr.material;
+      if (m is fs.PhysicallyBasedMaterial) {
+        final f = m.baseColorFactor;
+        m.baseColorFactor = vm.Vector4(f.x * k, f.y * k, f.z * k, f.w);
+      }
+    }
+    for (final c in root.children) {
+      _brighten(c, k);
+    }
   }
 
   void _setHair(_Person p, Look look) {
