@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'game/inkick_game.dart';
+import 'ui/loading_screen.dart';
 import 'ui/menu.dart';
 
 Future<void> main() async {
@@ -41,6 +42,7 @@ class _InkickAppState extends State<InkickApp> {
               height: c.maxHeight,
               child: GameWidget(
                 game: _game,
+                loadingBuilder: (context) => const LoadingScreen(),
                 overlayBuilderMap: {
                   'menu': (context, InkickGame g) => MainMenu(game: g),
                   'pause': (context, InkickGame g) => PauseButton(game: g),
