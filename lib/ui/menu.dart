@@ -50,7 +50,7 @@ class _MainMenuState extends State<MainMenu> {
   Widget _stat(String label, String value) => Expanded(
         child: Column(children: [
           Text(value, style: uiText(22, color: uiGold, w: FontWeight.w900, italic: true)),
-          Text(label, style: uiText(10, color: uiSoft, spacing: 1.5)),
+          Text(label, style: uiText(11, color: uiSoft, spacing: 1.2)),
         ]),
       );
 
@@ -58,8 +58,8 @@ class _MainMenuState extends State<MainMenu> {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Text(label, style: uiText(11, color: uiSoft, spacing: 1.5, w: FontWeight.w700)),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Text(label, style: uiText(12, color: uiSoft, spacing: 1.2, w: FontWeight.w700)),
         ),
       );
 
@@ -125,10 +125,10 @@ class _MainMenuState extends State<MainMenu> {
         const SizedBox(height: 10),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           _link('EMEĞİ GEÇENLER', () => _go(_Page.credits)),
-          Text('·', style: uiText(11, color: uiSoft)),
+          Text('·', style: uiText(12, color: uiSoft)),
           _link('TEST MENÜSÜ', () => _go(_Page.admin)),
         ]),
-        Text('v1.0.0', style: uiText(10, color: const Color(0x88B9C2D8), spacing: 1)),
+        Text('v1.0.0', style: uiText(11, color: const Color(0xAAB9C2D8), spacing: 1)),
         const SizedBox(height: 14),
       ],
     );
@@ -233,7 +233,7 @@ class _BallPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final r = size.width / 2;
     final c = Offset(r, r);
-    const n = 30;
+    const n = 64;
     final cell = size.width / n;
     final p = Paint();
     for (var i = 0; i < n; i++) {

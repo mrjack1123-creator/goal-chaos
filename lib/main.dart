@@ -45,7 +45,7 @@ class _InkickAppState extends State<InkickApp> {
                   'menu': (context, InkickGame g) => MainMenu(game: g),
                   'pause': (context, InkickGame g) => PauseButton(game: g),
                 },
-                initialActiveOverlays: const ['pause', 'menu'],
+                initialActiveOverlays: const ['menu'],
               ),
             ));
           }),

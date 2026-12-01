@@ -667,12 +667,14 @@ class InkickGame extends FlameGame {
 
   void openMenu() {
     menuOpen = true;
+    overlays.remove('pause');
     overlays.add('menu');
   }
 
   void closeMenu() {
     menuOpen = false;
     overlays.remove('menu');
+    overlays.add('pause');
     // Boss girişi menü kapalıyken başlasın (menünün arkasında kaybolmasın).
     if (bossKick && phase == Phase.aiming && (shots == 0 || clock - bossIntroAt < 5)) {
       bossIntroAt = clock;
@@ -1071,6 +1073,13 @@ class PitchView extends PositionComponent
     final faded = game.phase != Phase.aiming;
     final path = Sketch.smoothPath(game.stroke);
     final alpha = faded ? 0.3 : 1.0;
+    // Koyu alt çizgi: açık çimde de çizgi kaybolmasın.
+    c.drawPath(path, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 9
+      ..color = Color.fromRGBO(10, 20, 50, 0.35 * alpha));
     c.drawPath(path, Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
@@ -1082,7 +1091,7 @@ class PitchView extends PositionComponent
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = 4
+      ..strokeWidth = 5
       ..color = Color.fromRGBO(255, 255, 255, 0.95 * alpha));
     if (!faded) {
       final end = game.stroke.last;
@@ -1207,7 +1216,23 @@ class Hud extends Component with HasGameReference<InkickGame> {
   );
   final _tiny = TextPaint(
     style: const TextStyle(
-        fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFE8ECF5), letterSpacing: 1.2),
+        fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFE8ECF5), letterSpacing: 1.1),
+  );
+  final _tag = TextPaint(
+    style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w900,
+        color: Color(0xFFFFD23F),
+        letterSpacing: 1,
+        shadows: [Shadow(blurRadius: 4, color: Color(0xCC000000), offset: Offset(0, 1))]),
+  );
+  final _bossTag = TextPaint(
+    style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w900,
+        color: Color(0xFFFF6B6B),
+        letterSpacing: 1.5,
+        shadows: [Shadow(blurRadius: 4, color: Color(0xCC000000), offset: Offset(0, 1))]),
   );
   final _hint = TextPaint(
     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFFFFFFF)),
@@ -1251,6 +1276,8 @@ class Hud extends Component with HasGameReference<InkickGame> {
 
   @override
   void render(Canvas canvas) {
+    // Menü açıkken oyun arayüzü (puan, kat, ipucu) menü başlıklarının üstüne binmesin.
+    if (game.menuOpen) return;
     final s = game.size;
 
     // Sağ üst: puan ve gol / atış.
@@ -1277,9 +1304,15 @@ class Hud extends Component with HasGameReference<InkickGame> {
             Paint()..color = on ? const Color(0xFFFFD23F) : const Color(0x55FFFFFF));
       }
       var y = r.bottom + 14;
+      if (game.bossKick) {
+        final names = InkickGame.bossNames.values.toList();
+        _bossTag.render(canvas, 'BOSS · ${names[((game.floor - 1) ~/ 5) % names.length]}', Vector2(r.right - 8, y),
+            anchor: Anchor.centerRight);
+        y += 17;
+      }
       for (final p in game.setup.pranks) {
-        _tiny.render(canvas, p.title, Vector2(r.right - 8, y), anchor: Anchor.centerRight);
-        y += 14;
+        _tag.render(canvas, p.title, Vector2(r.right - 8, y), anchor: Anchor.centerRight);
+        y += 17;
       }
     }
 
