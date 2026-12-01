@@ -181,7 +181,7 @@ $G = "C:\Users\gg\inkick-kaynaklar\base-characters\Universal Base Characters[Sta
   - Yetenek `trollSkill`. `KeeperSkill` iki yeni alan aldı: `maxRoll` (en çok yatış açısı) ve `minHandY` (el en alçak 1 m). Bu yüzden trol alt köşelere eğilemez.
   - Test: alt köşeler gol olur, üst direğe yakın toplar kurtarılır.
   - Model: sopa `glbfix --drop-mesh=mace` ile kaldırıldı. Duruş `glbpose troll idle 0` ile yazıldı. Ön kolun eklem adı garip: `_033`.
-- **Trol Kulesi (v0.9):**
+- **Trol Modu (v0.9):**
   - Kat = `spot + 1`. Her katta 3 deneme hakkı (`attemptsLeft`); üçü de kaçarsa `_towerOver`: rekor (`enYuksekKat`) saklanır, kule 1. kattan yeniden başlar.
   - Şakalar `Prank` (`free_kick.dart`). Ters falso oyun tarafında, vuruşun falsosu ters çevrilerek yapılır. Fırtına `windAt(t)`, buz `_ground`, ışınlanan baraj `wallShift` ile.
   - Kat başına şaka seçimi `pranksFor` (`inkick_game.dart`): 1–2 şakasız, boss katları şakasız, 3/4/6/7/8/9 tanıtım, 11'den sonra iki şaka.
@@ -240,3 +240,5 @@ Bütün hazır modeller CC0 (Quaternius). Ayrıntılar `LISANSLAR.md`'de. Yeni h
 
 - **Yazı taşması: sebep ve çözüm (2026-12-02):** Arayüz sabit piksel boyutlarıyla (≈390 px genişliğe göre) yazılmıştı. Dar ekranda (320–360 px) karolardaki ve düğmelerdeki yazılar sığmadı ("TOPLA/R", "REHBE"); dar yazı tipine geçince boyutlar elle büyütüldüğü için sorun arttı. Çözüm kökten: arayüz **390 px tasarım genişliğinde** düzenlenir ve ekrana oranlanır (`lib/ui/scale.dart` `uiScale`, 0,75–1,4 arası). Menü için `ScaledBox`, oyun içi HUD ve gol kartı için `canvas.scale(k)` (`Hud.render`, `HypeBanner.render`). Yeni arayüz parçası eklerken 390 px için tasarla, ham piksel/`MediaQuery` hesabı yapma. Kontrol edilen boyutlar: 320×568, 390×844, 592×955.
   - Ana menü artık "kahraman kadrajı"yla çizilir: `Camera.hero` (şutçunun arkasında, alçakta; `InkickGame.menuCam` / `viewCam`). Menü açıkken sahne bu kamerayla, oyunda normal kamerayla çizilir. Menü düğmelerinde hafif tık sesi, geniş pencerede yanlar degrade + kayan ışıkla dolu.
+
+- **Adlandırma (kullanıcı kararı, 2026-12-02):** Oyunda "kule" ve "kat" sözcükleri kullanılmaz. Mod adı **Trol Modu**, seviye **Bölüm** ("BÖLÜM 7", "OYUN BİTTİ", "REKOR BÖLÜM"). Kod içi adlar (`Tower`, `floor`, `?kat=` geliştirme parametresi) değişmedi; yalnızca ekranda görünen metinler ve belgeler değişti.

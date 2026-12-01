@@ -170,24 +170,32 @@ class _SkewButtonState extends State<SkewButton> with SingleTickerProviderStateM
 
   Widget _content() {
     final tc = widget.textColor;
+    // Satır yüksekliği 1: yazı kutusu şişmesin, düğmenin içine tam otursun.
     final label = Text(widget.label,
-        style: uiText(widget.fontSize, color: tc, italic: true, spacing: 1, shadow: false), maxLines: 1, overflow: TextOverflow.fade, softWrap: false);
+        style: uiText(widget.fontSize, color: tc, italic: true, spacing: 1, shadow: false).copyWith(height: 1.0),
+        maxLines: 1,
+        softWrap: false);
+    // Gövde yüksekliği = düğme yüksekliği − alt gölge (6). İçerik sığmazsa küçülür (taşmaz, kaymaz).
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6, left: 14, right: 14),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+      padding: const EdgeInsets.only(bottom: 6, left: 14, right: 14, top: 2),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
         if (widget.glyph != null) ...[
           GlyphIcon(widget.glyph!, size: widget.fontSize * 1.2, color: tc == uiInk ? const Color(0xFFFFFFFF) : tc),
           const SizedBox(width: 10),
         ],
-        Flexible(
-          child: widget.subtitle == null
-              ? label
-              : Column(mainAxisSize: MainAxisSize.min, children: [
-                  label,
-                  Text(widget.subtitle!, style: uiText(widget.fontSize * 0.46, color: tc.withValues(alpha: 0.8), spacing: 1.6, shadow: false), maxLines: 1),
-                ]),
-        ),
+        widget.subtitle == null
+            ? label
+            : Column(mainAxisSize: MainAxisSize.min, children: [
+                label,
+                const SizedBox(height: 3),
+                Text(widget.subtitle!,
+                    style: uiText(widget.fontSize * 0.4, color: tc.withValues(alpha: 0.85), w: FontWeight.w700, spacing: 1.6, shadow: false).copyWith(height: 1.0),
+                    maxLines: 1),
+              ]),
       ]),
+      ),
     );
   }
 

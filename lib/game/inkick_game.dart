@@ -1348,7 +1348,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
 
     // Sağ üst, puanın altında: kat ve deneme hakları (Trol Kulesi), altında bu katın şakaları.
     {
-      final floorText = 'KAT ${game.floor}';
+      final floorText = 'BÖLÜM ${game.floor}';
       final fw = _score.getLineMetrics(floorText).width;
       final r = Rect.fromLTWH(s.x - fw - 86, 58, fw + 74, 30);
       _pill(canvas, r);
@@ -1503,7 +1503,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
       canvas.drawRect(Rect.fromLTWH(0, y - hgt / 2, s.x, hgt), Paint()..color = Color.fromRGBO(70, 10, 90, 0.82 * a));
       TextPaint(
         style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 5, color: Color.fromRGBO(255, 210, 63, a)),
-      ).render(canvas, 'TROL ŞAKASI · KAT ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
+      ).render(canvas, 'TROL ŞAKASI · BÖLÜM ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
       for (var i = 0; i < pr.length; i++) {
         final cy = y - hgt / 2 + 70 + i * 58;
         TextPaint(
@@ -1524,10 +1524,10 @@ class Hud extends Component with HasGameReference<InkickGame> {
       TextPaint(
         style: TextStyle(fontFamily: 'Barlow', fontSize: 34, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic,
             color: Color.fromRGBO(255, 80, 80, a), shadows: _shadow),
-      ).render(canvas, 'KULE BİTTİ!', Vector2(s.x / 2, y - 14), anchor: Anchor.center);
+      ).render(canvas, 'OYUN BİTTİ!', Vector2(s.x / 2, y - 14), anchor: Anchor.center);
       TextPaint(
         style: TextStyle(fontFamily: 'Barlow', fontSize: 16, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 255, 255, a)),
-      ).render(canvas, '${game.towerOverFloor}. KATA ÇIKTIN  ·  REKOR: ${game.bestFloor}. KAT',
+      ).render(canvas, '${game.towerOverFloor}. BÖLÜME ULAŞTIN  ·  REKOR: ${game.bestFloor}. BÖLÜM',
           Vector2(s.x / 2, y + 26), anchor: Anchor.center);
     }
 

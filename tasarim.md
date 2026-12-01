@@ -58,7 +58,7 @@ Renkli, canlı bir stadyumda, parmağınla topun izleyeceği eğriyi çizersin. 
 
 ## 4. Derinlik (4.2 "asgari işlev" reddine karşı)
 
-### 4.0 Trol Kulesi (v0.9, onaylandı; Sezon modu ve Meydan Okumalar kaldırıldı)
+### 4.0 Trol Modu (v0.9, onaylandı; Sezon modu ve Meydan Okumalar kaldırıldı)
 
 Oyunun tek ana modu. Oyun bütünüyle "trollük" üzerine kurulu: her kat seni şakacı engellerle zorlar.
 
@@ -122,7 +122,7 @@ Oyunun tek ana modu. Oyun bütünüyle "trollük" üzerine kurulu: her kat seni 
 - **Tribün:** Solda bizim taraftar (turkuaz/beyaz), ortada yumuşak tonlar, sağda rakip forma rengi; arka sıralar loş, üstte çatı gölgesi.
 - **Arayüz:** Sonuç yazısı mürekkep kenarlı, eğik ve çimin üstünde (aksiyonu kapatmaz). Ana menü: Oyna, Toplar (seçim, kilitliler gol sayısıyla), Ses aç/kapa, en iyi skor, toplam gol. Oyunda üst ortada menü düğmesi.
 - **Kayıt (cihazda):** toplam gol, en iyi skor, seçili top, ses tercihi. Toplar toplam golle açılır.
-- **Henüz yok:** Trol Kulesi şakalarının bir kısmı, Günün Trolü, dil dosyası, OFL yazı tipi (indirmek için onay gerekiyor). (Sezon modu ve Meydan Okumalar v0.9 ile kaldırıldı.)
+- **Henüz yok:** Trol Modu şakalarının bir kısmı, Günün Trolü, dil dosyası, OFL yazı tipi (indirmek için onay gerekiyor). (Sezon modu ve Meydan Okumalar v0.9 ile kaldırıldı.)
 
 ### 4.4 Puan, seri ve tribün coşkusu
 - Gol: 100 · Doksan: +150 · Direkten içeri: +75 · Falso bonusu (eğriliğe göre en çok +80) · Barajın üstünden ya da yanından dolanma: +50.
@@ -154,7 +154,7 @@ Trol, son karşılaşmada kertenkele barajıyla birlikte gelir ("son sınav").
 
 - **Nerede çıkarlar:**
   - Şimdiki sonsuz oyunda her 5. frikik bir boss: 5. zürafa, 10. kertenkeleler, 15. timsah, 20. ayı, 25. trol; sonra rastgele. (Uygulanan: beşi de bu sırayla; 25. frikikte trol kertenkele barajıyla gelir. Sonrası "rastgele" değil, aynı sıra tekrar eder.)
-  - Trol Kulesi'nde (4.0) aynı katlarda: 5, 10, 15, 20, 25.
+  - Trol Modu'nde (4.0) aynı katlarda: 5, 10, 15, 20, 25.
 - **Adil ve eğlenceli:**
   - Boss ilk kez gelince kısa bir ipucu kartı çıkar (ör. "Zürafanın bacak arası boş!").
   - Boss büyük bir yazı ve kendi sesiyle girer: kükreme, tıslama, homurdanma. Sesler kodla üretilir.
@@ -169,7 +169,7 @@ Trol, son karşılaşmada kertenkele barajıyla birlikte gelir ("son sınav").
 ## 5. Ekranlar
 
 1. **Açılış:** Doğrudan uygulamanın kendi gökyüzü renginde açılır (beyaz flaş yok), sonra ana menü gelir.
-2. **Ana menü:** Trol Kulesi · Günün Trolü · Antrenman · Koleksiyon · Nasıl Oynanır · Ayarlar.
+2. **Ana menü:** Trol Modu · Günün Trolü · Antrenman · Koleksiyon · Nasıl Oynanır · Ayarlar.
 3. **Kule ekranı:** Çıkılan katlar, sıradaki katın şakaları ve en yüksek kat rekoru.
 4. **Oyun:** Görev metni, rüzgâr oku, atış sayısı, skor/kombo, duraklatma düğmesi.
 5. **Sonuç:** Yıldızlar, puan dökümü, tekrar / sonraki bölüm.
@@ -257,6 +257,6 @@ Uygulamada hiçbir yerde "beta / test / placeholder" yazısı olmaz. Her düğme
 ## 12. Senin karar vermen gereken açık noktalar
 
 1. Bu tasarım genel olarak uygun mu?
-2. (Kapandı) Bölüm yapısı: 48 bölüm yerine Trol Kulesi (4.0).
+2. (Kapandı) Bölüm yapısı: 48 bölüm yerine Trol Modu (4.0).
 3. Önerilen 7 dil uygun mu?
 4. Kategori: **Oyunlar > Spor** (birincil), **Arcade** (ikincil). Uygun mu?

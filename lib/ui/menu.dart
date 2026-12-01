@@ -107,25 +107,25 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
 
   Widget _homePage() {
     final inProgress = g.shots > 0;
-    final playSub = inProgress ? 'KAT ${g.floor} · DEVAM ET' : (g.bestFloor > 1 ? 'REKORUN: KAT ${g.bestFloor}' : 'KULEYE ÇIK');
+    final playSub = inProgress ? 'BÖLÜM ${g.floor} · DEVAM ET' : (g.bestFloor > 1 ? 'REKORUN: BÖLÜM ${g.bestFloor}' : 'HAZIR MISIN?');
     return LayoutBuilder(builder: (context, c) {
       final tight = c.maxHeight < 640;
       return Column(
         children: [
           const SizedBox(height: 10),
           _in(0, Row(children: [
-            _stat(Glyph.tower, 'REKOR KAT', '${g.bestFloor}'),
+            _stat(Glyph.tower, 'REKOR BÖLÜM', '${g.bestFloor}'),
             _stat(Glyph.ball, 'GOL', '${g.totalGoals}'),
             _stat(Glyph.star, 'SKOR', '${g.bestScore}'),
           ])),
           const Spacer(flex: 1),
-          _in(2, const ModeTag('TROL KULESİ')),
+          _in(2, const ModeTag('TROL MODU')),
           const SizedBox(height: 2),
           _in(1, Center(child: InkickLogo(width: math.min(c.maxWidth - 40, 300)))),
           if (g.testMode)
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: Text('TEST MODU · KAT ${g.floor}', style: uiText(13, color: uiRed, spacing: 2, w: FontWeight.w700)),
+              child: Text('TEST MODU · BÖLÜM ${g.floor}', style: uiText(13, color: uiRed, spacing: 2, w: FontWeight.w700)),
             ),
           const Spacer(flex: 3),
           _in(3, SkewButton(

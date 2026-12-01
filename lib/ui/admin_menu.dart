@@ -34,7 +34,7 @@ class _AdminPageState extends State<AdminPage> {
       subtitle: 'Hızlı test için. Test modunda rekor, skor ve toplar kaydedilmez.',
       onBack: widget.onBack,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _label('KATA GİT'),
+        _label('BÖLÜME GİT'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (var f = 1; f <= 25; f++)
             UiChip(
@@ -63,7 +63,7 @@ class _AdminPageState extends State<AdminPage> {
         ]),
         const SizedBox(height: 12),
         UiButton(
-          label: _sel.isEmpty ? 'ŞAKASIZ BAŞLA (KAT 3)' : 'SEÇİLİ ${_sel.length} ŞAKAYLA BAŞLA',
+          label: _sel.isEmpty ? 'ŞAKASIZ BAŞLA (BÖLÜM 3)' : 'SEÇİLİ ${_sel.length} ŞAKAYLA BAŞLA',
           color: uiTeal,
           small: true,
           onTap: () => g.adminJump(3, pranks: {..._sel}),

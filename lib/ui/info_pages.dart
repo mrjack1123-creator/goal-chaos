@@ -13,8 +13,8 @@ class HowToPage extends StatelessWidget {
     ('1', 'ÇİZ', 'Parmağını topun üstüne koy, kaleye doğru bir eğri çiz, bırak. Top çizginin bittiği yere gider.'),
     ('2', 'FALSO VER', 'Eğriyi ne kadar bükersen top havada o kadar kıvrılır. Barajın yanından dolandır!'),
     ('3', 'YÜKSELT', 'Çizgi ekranda ne kadar yükseğe çıkarsa top o kadar havalanır. Barajı aşmak için yukarı çiz.'),
-    ('4', 'KULEYE ÇIK', 'Her gol seni bir kat yukarı çıkarır. Her katta 3 hakkın var; üçü de kaçarsa kule biter.'),
-    ('5', 'ŞAKALARA HAZIR OL', 'Her katın başında bir kart o katın şakasını önceden söyler. Beş katta bir boss çıkar!'),
+    ('4', 'İLERLE', 'Her gol seni bir sonraki bölüme taşır. Her bölümde 3 hakkın var; üçü de kaçarsa oyun biter ve baştan başlarsın.'),
+    ('5', 'ŞAKALARA HAZIR OL', 'Her bölümün başında bir kart o bölümün şakasını önceden söyler. Beş bölümde bir boss çıkar!'),
     ('6', 'ADRENALİN', 'Güzel gollerle adrenalin dolar. Dolunca bir sonraki atışın çok daha sert olur.'),
   ];
 
@@ -81,7 +81,7 @@ class GuidePage extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(open ? title : '???', style: uiText(15, color: open ? const Color(0xFFFFFFFF) : uiSoft, spacing: 0.8)),
               const SizedBox(height: 2),
-              Text(open ? hint : '$floor. katta açılır',
+              Text(open ? hint : '$floor. bölümde açılır',
                   style: uiText(12, w: FontWeight.w600, color: open ? const Color(0xFFE6EAF5) : uiRed).copyWith(shadows: const [])),
             ]),
           ),
@@ -91,7 +91,7 @@ class GuidePage extends StatelessWidget {
 
     return UiPage(
       title: 'TROL REHBERİ',
-      subtitle: 'Kuleyi çıktıkça şakalar ve boss\'lar açılır.\nEn yüksek katın: $best',
+      subtitle: 'Bölümleri geçtikçe şakalar ve boss\'lar açılır.\nEn yüksek bölümün: $best',
       onBack: onBack,
       child: Column(children: [
         Align(alignment: Alignment.centerLeft, child: Text('BOSS\'LAR', style: uiText(13, color: uiGold, spacing: 3))),

@@ -10,7 +10,7 @@ sohbet etmeden, paket paket ilerlemek. Her paketin sonunda tek rapor yazarım; s
 
 ## 1. Şu an neredeyiz (dürüst durum)
 
-**Var:** Trol Kulesi (25 kat, 13 şaka, 5 boss), 3B oyuncular/hayvanlar, sesler, ana menü (Toplar, Trol Rehberi,
+**Var:** Trol Modu (25 kat, 13 şaka, 5 boss), 3B oyuncular/hayvanlar, sesler, ana menü (Toplar, Trol Rehberi,
 Nasıl Oynanır, Emeği Geçenler, Test Menüsü), denge botu, 51 test.
 
 **Yok ya da eksik (ölçtüm/baktım):**
