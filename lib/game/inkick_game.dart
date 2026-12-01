@@ -610,6 +610,9 @@ class InkickGame extends FlameGame {
 
   bool ballUnlocked(int i) => totalGoals >= BallDesign.all[i].unlockGoals;
 
+  /// Açık top sayısı (menü karosunda gösterilir).
+  int get ballsOpen => [for (var i = 0; i < BallDesign.all.length; i++) if (ballUnlocked(i)) i].length;
+
   void selectBall(int i) {
     if (!ballUnlocked(i)) return;
     ballDesign = i;
@@ -1047,7 +1050,7 @@ class PitchView extends PositionComponent
           ..close(),
         Paint()..color = Color.fromRGBO(255, 70, 70, 0.55 + 0.4 * pulse));
     TextPaint(
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Barlow', 
         fontSize: 11,
         fontWeight: FontWeight.w900,
         letterSpacing: 1.5,
@@ -1227,17 +1230,17 @@ class Hud extends Component with HasGameReference<InkickGame> {
   static const _shadow = [Shadow(blurRadius: 8, color: Color(0xAA000000), offset: Offset(0, 3))];
 
   final _score = TextPaint(
-    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFFFFFFFF)),
+    style: const TextStyle(fontFamily: 'Barlow', fontSize: 21, fontWeight: FontWeight.w800, color: Color(0xFFFFFFFF)),
   );
   final _small = TextPaint(
-    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFB9C2D8)),
+    style: const TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFFB9C2D8)),
   );
   final _tiny = TextPaint(
-    style: const TextStyle(
-        fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFE8ECF5), letterSpacing: 1.1),
+    style: const TextStyle(fontFamily: 'Barlow', 
+        fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFFE8ECF5), letterSpacing: 1.1),
   );
   final _tag = TextPaint(
-    style: const TextStyle(
+    style: const TextStyle(fontFamily: 'Barlow', 
         fontSize: 12,
         fontWeight: FontWeight.w900,
         color: Color(0xFFFFD23F),
@@ -1245,7 +1248,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
         shadows: [Shadow(blurRadius: 4, color: Color(0xCC000000), offset: Offset(0, 1))]),
   );
   final _bossTag = TextPaint(
-    style: const TextStyle(
+    style: const TextStyle(fontFamily: 'Barlow', 
         fontSize: 12,
         fontWeight: FontWeight.w900,
         color: Color(0xFFFF6B6B),
@@ -1253,13 +1256,13 @@ class Hud extends Component with HasGameReference<InkickGame> {
         shadows: [Shadow(blurRadius: 4, color: Color(0xCC000000), offset: Offset(0, 1))]),
   );
   final _hint = TextPaint(
-    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFFFFFFF)),
+    style: const TextStyle(fontFamily: 'Barlow', fontSize: 19, fontWeight: FontWeight.w700, color: Color(0xFFFFFFFF)),
   );
 
   /// Sonuç yazısı: kalın, eğik, koyu mürekkep kenarlı (oyunun çizgi roman stiliyle aynı).
   TextPaint _big(Color color) => TextPaint(
-        style: TextStyle(
-          fontSize: 58,
+        style: TextStyle(fontFamily: 'Barlow', 
+          fontSize: 68,
           fontWeight: FontWeight.w900,
           fontStyle: FontStyle.italic,
           color: color,
@@ -1268,8 +1271,8 @@ class Hud extends Component with HasGameReference<InkickGame> {
         ),
       );
   TextPaint _bigInk() => TextPaint(
-        style: TextStyle(
-          fontSize: 58,
+        style: TextStyle(fontFamily: 'Barlow', 
+          fontSize: 68,
           fontWeight: FontWeight.w900,
           fontStyle: FontStyle.italic,
           letterSpacing: 1,
@@ -1282,14 +1285,22 @@ class Hud extends Component with HasGameReference<InkickGame> {
       );
 
   void _pill(Canvas c, Rect r) {
-    c.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.height / 2)),
-        Paint()..color = const Color(0xAA0B1A33));
-    c.drawRRect(
-        RRect.fromRectAndRadius(r, Radius.circular(r.height / 2)),
+    // Eğik plaka: menüdeki yayın grafiği diliyle aynı.
+    final k = math.min(8.0, r.height * 0.3);
+    final path = Path()
+      ..moveTo(r.left + k, r.top)
+      ..lineTo(r.right, r.top)
+      ..lineTo(r.right - k, r.bottom)
+      ..lineTo(r.left, r.bottom)
+      ..close();
+    c.drawPath(path, Paint()..color = const Color(0xB30B1A33));
+    c.drawPath(
+        path,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5
-          ..color = const Color(0x55FFFFFF));
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0x66FFFFFF));
   }
 
   @override
@@ -1390,7 +1401,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
     if (game.toast != null && ts < 2.6) {
       final a = ts < 0.25 ? ts / 0.25 : (ts > 2.2 ? (2.6 - ts) / 0.4 : 1.0);
       final tp = TextPaint(
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Barlow', 
             fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1.5,
             color: Color.fromRGBO(255, 210, 63, a)),
       );
@@ -1410,12 +1421,12 @@ class Hud extends Component with HasGameReference<InkickGame> {
       canvas.drawRect(Rect.fromLTWH(0, y - 44, s.x, 88),
           Paint()..color = Color.fromRGBO(120, 0, 40, 0.75 * a));
       final boss = TextPaint(
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Barlow', 
             fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 6,
             color: Color.fromRGBO(255, 210, 63, a)),
       );
       final name = TextPaint(
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Barlow', 
             fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1,
             color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
       );
@@ -1446,7 +1457,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
             ? 'İPUCU: Geç uzanır. Çok falsolu vur!'
             : 'İPUCU: Bacak arası ve iki yanı boş!';
         final hp = TextPaint(
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
+          style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
         );
         final hw = hp.getLineMetrics(hint).width;
         final card = Rect.fromCenter(center: Offset(s.x / 2, y + 66), width: hw + 28, height: 34);
@@ -1465,15 +1476,15 @@ class Hud extends Component with HasGameReference<InkickGame> {
       final hgt = 68.0 + pr.length * 58;
       canvas.drawRect(Rect.fromLTWH(0, y - hgt / 2, s.x, hgt), Paint()..color = Color.fromRGBO(70, 10, 90, 0.82 * a));
       TextPaint(
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 5, color: Color.fromRGBO(255, 210, 63, a)),
+        style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 5, color: Color.fromRGBO(255, 210, 63, a)),
       ).render(canvas, 'TROL ŞAKASI · KAT ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
       for (var i = 0; i < pr.length; i++) {
         final cy = y - hgt / 2 + 70 + i * 58;
         TextPaint(
-          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
+          style: TextStyle(fontFamily: 'Barlow', fontSize: 28, fontWeight: FontWeight.w900, color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
         ).render(canvas, pr[i].title, Vector2(s.x / 2, cy), anchor: Anchor.center);
         TextPaint(
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
+          style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
         ).render(canvas, pr[i].hint, Vector2(s.x / 2, cy + 25), anchor: Anchor.center);
       }
     }
@@ -1485,11 +1496,11 @@ class Hud extends Component with HasGameReference<InkickGame> {
       final y = s.y * 0.42;
       canvas.drawRect(Rect.fromLTWH(0, y - 56, s.x, 112), Paint()..color = Color.fromRGBO(20, 8, 30, 0.86 * a));
       TextPaint(
-        style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic,
+        style: TextStyle(fontFamily: 'Barlow', fontSize: 34, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic,
             color: Color.fromRGBO(255, 80, 80, a), shadows: _shadow),
       ).render(canvas, 'KULE BİTTİ!', Vector2(s.x / 2, y - 14), anchor: Anchor.center);
       TextPaint(
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 255, 255, a)),
+        style: TextStyle(fontFamily: 'Barlow', fontSize: 16, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 255, 255, a)),
       ).render(canvas, '${game.towerOverFloor}. KATA ÇIKTIN  ·  REKOR: ${game.bestFloor}. KAT',
           Vector2(s.x / 2, y + 26), anchor: Anchor.center);
     }
@@ -1500,7 +1511,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
       final urgent = left <= 3;
       final pulse = urgent ? 1 + 0.12 * math.sin(game.clock * 14) : 1.0;
       TextPaint(
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Barlow', 
             fontSize: 56 * pulse,
             fontWeight: FontWeight.w900,
             fontStyle: FontStyle.italic,
@@ -1512,7 +1523,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
     if (tuSince < 1.4) {
       final a = tuSince < 0.15 ? tuSince / 0.15 : (tuSince > 1.0 ? (1.4 - tuSince) / 0.4 : 1.0);
       TextPaint(
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Barlow', 
             fontSize: 38,
             fontWeight: FontWeight.w900,
             fontStyle: FontStyle.italic,

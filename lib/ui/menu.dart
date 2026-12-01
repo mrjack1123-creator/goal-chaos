@@ -7,13 +7,15 @@ import '../game/scene3d.dart';
 import '../game/sound.dart';
 import '../physics/vec3.dart';
 import 'admin_menu.dart';
+import 'glyphs.dart';
 import 'info_pages.dart';
+import 'menu_art.dart';
 import 'ui_kit.dart';
 
 enum _Page { home, balls, howTo, guide, credits, admin }
 
-/// Ana menü: oyna, toplar, trol rehberi, nasıl oynanır, ses, emeği geçenler, test menüsü.
-/// Sahne arkada yaşamaya devam eder.
+/// Ana menü: yayın grafiği havasında. Üstte istatistikler, ortada logo, altta büyük OYNA düğmesi
+/// ve renkli karolar. Sahne arkada yaşamaya devam eder.
 class MainMenu extends StatefulWidget {
   final InkickGame game;
   const MainMenu({super.key, required this.game});
@@ -22,13 +24,34 @@ class MainMenu extends StatefulWidget {
   State<MainMenu> createState() => _MainMenuState();
 }
 
-class _MainMenuState extends State<MainMenu> {
+class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin {
   _Page _page = _Page.home;
+  late AnimationController _enter = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..forward();
 
   InkickGame get g => widget.game;
 
   void _go(_Page p) => setState(() => _page = p);
-  void _home() => setState(() => _page = _Page.home);
+  void _home() {
+    setState(() => _page = _Page.home);
+    _enter.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    super.dispose();
+  }
+
+  /// Sırayla kayarak gelen öğe ([i]: sıra).
+  Widget _in(int i, Widget child) {
+    final start = (0.08 * i).clamp(0.0, 0.6);
+    final anim = CurvedAnimation(parent: _enter, curve: Interval(start, math.min(1.0, start + 0.45), curve: Curves.easeOutCubic));
+    return AnimatedBuilder(
+      animation: anim,
+      builder: (_, c) => Opacity(opacity: anim.value, child: Transform.translate(offset: Offset(0, (1 - anim.value) * 26), child: c)),
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,120 +63,137 @@ class _MainMenuState extends State<MainMenu> {
       _Page.credits => CreditsPage(onBack: _home),
       _Page.admin => AdminPage(game: g, onBack: _home),
     };
-    return Container(
-      color: const Color(0xB30B0618),
-      padding: const EdgeInsets.symmetric(horizontal: 28),
-      child: SafeArea(child: body),
-    );
+    return Stack(children: [
+      const Positioned.fill(child: MenuBackdrop()),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 22),
+        child: SafeArea(child: body),
+      ),
+    ]);
   }
 
-  Widget _stat(String label, String value) => Expanded(
-        child: Column(children: [
-          Text(value, style: uiText(22, color: uiGold, w: FontWeight.w900, italic: true)),
-          Text(label, style: uiText(11, color: uiSoft, spacing: 1.2)),
-        ]),
+  /// Üst köşedeki istatistik kutusu: simge + değer + ad.
+  Widget _stat(Glyph glyph, String label, String value) => Expanded(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xCC1D1236), Color(0x990F0A22)]),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: Row(children: [
+            GlyphIcon(glyph, size: 22, color: uiGold),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(value, style: uiText(20, color: const Color(0xFFFFFFFF), italic: true, shadow: false), maxLines: 1),
+                Text(label, style: uiText(10, color: uiSoft, w: FontWeight.w700, spacing: 1, shadow: false), maxLines: 1),
+              ]),
+            ),
+          ]),
+        ),
       );
 
   Widget _link(String label, VoidCallback onTap) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Text(label, style: uiText(12, color: uiSoft, spacing: 1.2, w: FontWeight.w700)),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Text(label, style: uiText(12, color: uiSoft, spacing: 1.6, w: FontWeight.w700)),
         ),
       );
 
   Widget _homePage() {
     final inProgress = g.shots > 0;
-    return Column(
-      children: [
-        const Spacer(flex: 2),
-        // Başlık: mürekkep kenarlı, eğik.
-        Stack(children: [
-          Text('INKICK',
-              style: TextStyle(
-                fontSize: 64,
-                fontWeight: FontWeight.w900,
-                fontStyle: FontStyle.italic,
-                letterSpacing: 2,
-                decoration: TextDecoration.none,
-                foreground: Paint()
-                  ..style = PaintingStyle.stroke
-                  ..strokeWidth = 8
-                  ..strokeJoin = StrokeJoin.round
-                  ..color = uiInk,
-              )),
-          Text('INKICK', style: uiText(64, color: uiGold, w: FontWeight.w900, italic: true, spacing: 2)),
-        ]),
-        Text('ÇİZ · FALSO VER · GOL!', style: uiText(14, spacing: 3, color: uiSoft)),
-        if (g.testMode)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text('TEST MODU · KAT ${g.floor}', style: uiText(12, color: uiRed, spacing: 2)),
-          ),
-        const Spacer(flex: 2),
-        UiButton(label: inProgress ? 'DEVAM ET' : 'OYNA', color: uiGold, textColor: uiInk, big: true, onTap: g.closeMenu),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: UiButton(label: 'TOPLAR', color: uiTeal, small: true, onTap: () => _go(_Page.balls))),
-          const SizedBox(width: 12),
-          Expanded(child: UiButton(label: 'TROL REHBERİ', color: const Color(0xFF8E2A5B), small: true, onTap: () => _go(_Page.guide))),
-        ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: UiButton(label: 'NASIL OYNANIR', color: uiPurple, small: true, onTap: () => _go(_Page.howTo))),
-          const SizedBox(width: 12),
-          Expanded(
-            child: UiButton(
-              label: Sound.muted ? 'SES: KAPALI' : 'SES: AÇIK',
-              color: uiPurple,
-              small: true,
-              onTap: () {
-                Sound.setMuted(!Sound.muted);
-                g.saveProgress();
-                setState(() {});
-              },
+    final playSub = inProgress ? 'KAT ${g.floor} · DEVAM ET' : (g.bestFloor > 1 ? 'REKORUN: KAT ${g.bestFloor}' : 'KULEYE ÇIK');
+    return LayoutBuilder(builder: (context, c) {
+      final tight = c.maxHeight < 640;
+      return Column(
+        children: [
+          const SizedBox(height: 10),
+          _in(0, Row(children: [
+            _stat(Glyph.tower, 'REKOR KAT', '${g.bestFloor}'),
+            _stat(Glyph.ball, 'GOL', '${g.totalGoals}'),
+            _stat(Glyph.star, 'SKOR', '${g.bestScore}'),
+          ])),
+          const Spacer(flex: 2),
+          _in(1, Center(child: InkickLogo(width: math.min(c.maxWidth - 20, 330)))),
+          const SizedBox(height: 4),
+          _in(2, const ModeTag('TROL KULESİ')),
+          if (g.testMode)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text('TEST MODU · KAT ${g.floor}', style: uiText(13, color: uiRed, spacing: 2, w: FontWeight.w700)),
             ),
-          ),
-        ]),
-        const Spacer(),
-        Row(children: [
-          _stat('REKOR KAT', '${g.bestFloor}'),
-          _stat('EN İYİ SKOR', '${g.bestScore}'),
-          _stat('TOPLAM GOL', '${g.totalGoals}'),
-        ]),
-        const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          _link('EMEĞİ GEÇENLER', () => _go(_Page.credits)),
-          Text('·', style: uiText(12, color: uiSoft)),
-          _link('TEST MENÜSÜ', () => _go(_Page.admin)),
-        ]),
-        Text('v1.0.0', style: uiText(11, color: const Color(0xAAB9C2D8), spacing: 1)),
-        const SizedBox(height: 14),
-      ],
-    );
+          const Spacer(flex: 3),
+          _in(3, SkewButton(
+            label: inProgress ? 'DEVAM ET' : 'OYNA',
+            subtitle: playSub,
+            glyph: Glyph.ball,
+            height: tight ? 76 : 92,
+            fontSize: tight ? 40 : 48,
+            animate: true,
+            onTap: g.closeMenu,
+          )),
+          SizedBox(height: tight ? 14 : 20),
+          _in(4, Row(children: [
+            Expanded(child: MenuTile(label: 'TOPLAR', caption: '${g.ballsOpen}/${BallDesign.all.length} AÇIK', glyph: Glyph.ball, color: uiTeal, onTap: () => _go(_Page.balls), height: tight ? 78 : 92)),
+            const SizedBox(width: 10),
+            Expanded(child: MenuTile(label: 'TROL REHBERİ', caption: 'ŞAKA + BOSS', glyph: Glyph.bolt, color: uiMagenta, onTap: () => _go(_Page.guide), height: tight ? 78 : 92)),
+          ])),
+          const SizedBox(height: 10),
+          _in(5, Row(children: [
+            Expanded(child: MenuTile(label: 'NASIL OYNANIR', caption: '6 KISA ADIM', glyph: Glyph.help, color: uiBlue, onTap: () => _go(_Page.howTo), height: tight ? 78 : 92)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: MenuTile(
+                label: Sound.muted ? 'SES KAPALI' : 'SES AÇIK',
+                caption: 'DEĞİŞTİR',
+                glyph: Sound.muted ? Glyph.soundOff : Glyph.sound,
+                color: uiPurple,
+                height: tight ? 78 : 92,
+                onTap: () {
+                  Sound.setMuted(!Sound.muted);
+                  g.saveProgress();
+                  setState(() {});
+                },
+              ),
+            ),
+          ])),
+          const Spacer(),
+          _in(6, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            _link('EMEĞİ GEÇENLER', () => _go(_Page.credits)),
+            Text('·', style: uiText(12, color: uiSoft)),
+            _link('TEST MENÜSÜ', () => _go(_Page.admin)),
+          ])),
+          Text('v1.0.0', style: uiText(11, color: const Color(0xAAB9C2D8), spacing: 1, shadow: false)),
+          const SizedBox(height: 10),
+        ],
+      );
+    });
   }
 
   Widget _ballPicker() {
     return Column(
       children: [
-        const SizedBox(height: 28),
-        Text('TOPLAR', style: uiText(34, color: uiGold, w: FontWeight.w900, italic: true)),
-        Text('Gol attıkça yeni toplar açılır', style: uiText(13, color: uiSoft)),
         const SizedBox(height: 22),
+        const UiHeader(title: 'TOPLAR', subtitle: 'Gol attıkça yeni toplar açılır'),
+        const SizedBox(height: 16),
         Expanded(
           child: GridView.count(
             crossAxisCount: 2,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 14,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
             childAspectRatio: 0.95,
             children: [
               for (var i = 0; i < BallDesign.all.length; i++) _ballCard(i),
             ],
           ),
         ),
-        UiButton(label: 'GERİ', color: uiPurple, onTap: _home),
-        const SizedBox(height: 24),
+        const SizedBox(height: 10),
+        SkewButton.color(label: 'GERİ', glyph: Glyph.back, color: uiPurple, onTap: _home),
+        const SizedBox(height: 20),
       ],
     );
   }
@@ -166,9 +206,10 @@ class _MainMenuState extends State<MainMenu> {
       onTap: open ? () => setState(() => g.selectBall(i)) : null,
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xCC1A1030),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: selected ? uiGold : const Color(0x55FFFFFF), width: selected ? 3 : 1.5),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE61D1236), Color(0xE60F0A22)]),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: selected ? uiGold : const Color(0x33FFFFFF), width: selected ? 3 : 1),
+          boxShadow: selected ? const [BoxShadow(color: Color(0x66FFD23F), blurRadius: 14)] : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -177,10 +218,10 @@ class _MainMenuState extends State<MainMenu> {
               opacity: open ? 1 : 0.3,
               child: SizedBox(width: 76, height: 76, child: CustomPaint(painter: _BallPainter(d))),
             ),
-            const SizedBox(height: 10),
-            Text(d.name.toUpperCase(), style: uiText(14, spacing: 1)),
+            const SizedBox(height: 8),
+            Text(d.name.toUpperCase(), style: uiText(17, italic: true, spacing: 1)),
             Text(open ? (selected ? 'SEÇİLİ' : 'SEÇ') : '${d.unlockGoals} GOL',
-                style: uiText(11, color: open ? (selected ? uiGold : uiSoft) : uiRed)),
+                style: uiText(12, color: open ? (selected ? uiGold : uiSoft) : uiRed, w: FontWeight.w700, spacing: 1)),
           ],
         ),
       ),
@@ -188,7 +229,7 @@ class _MainMenuState extends State<MainMenu> {
   }
 }
 
-/// Oyun sırasında sağ üstün altında küçük menü düğmesi.
+/// Oyun sırasında üstte ortada küçük duraklat düğmesi.
 class PauseButton extends StatelessWidget {
   final InkickGame game;
   const PauseButton({super.key, required this.game});

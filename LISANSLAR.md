@@ -36,3 +36,9 @@ krampon boyaması (`assets/models/player_male_kitmask.bin`) bu projede
 | flutter_scene | MIT |
 | vector_math | BSD-3-Clause |
 | shared_preferences | BSD-3-Clause |
+
+## Yazı tipi
+
+| Ne | Kaynak | Lisans |
+|---|---|---|
+| Barlow Condensed (Medium, SemiBold, ExtraBold Italic), `assets/fonts/` | The Barlow Project Authors, https://github.com/jpt/barlow (Google Fonts üzerinden: https://github.com/google/fonts/tree/main/ofl/barlowcondensed) | SIL Open Font License 1.1 (`assets/fonts/OFL-BarlowCondensed.txt`) |

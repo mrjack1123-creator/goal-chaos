@@ -44,7 +44,7 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
   static TextPaint _text(double size, Color color,
           {FontWeight weight = FontWeight.w700, bool italic = false, double spacing = 0}) =>
       TextPaint(
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Barlow', 
           fontSize: size,
           fontWeight: weight,
           fontStyle: italic ? FontStyle.italic : FontStyle.normal,
@@ -112,7 +112,7 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
     // Başlık: seri adı + yıldızlar. Hafifçe büyüyerek gelir.
     final starCount = math.min(r.streak, 5);
     final pop = _t < 0.45 ? 1 + 0.25 * math.sin(_t / 0.45 * math.pi) : 1.0;
-    final title = _text(28, accent, weight: FontWeight.w900, italic: true, spacing: 1);
+    final title = _text(32, accent, weight: FontWeight.w900, italic: true, spacing: 1);
     // Uzun seri adları yıldızlara taşmasın: gerekirse küçült.
     final room = (x1 - 22.0 * starCount - 8) - x0;
     final width = title.getLineMetrics(r.tier).width;
@@ -128,8 +128,8 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
 
     // Döküm satırları sırayla belirir.
     var y = top + 62.0;
-    final label = _text(15, const Color(0xFFE8ECF5), weight: FontWeight.w600);
-    final pts = _text(15, const Color(0xFFFFD23F), weight: FontWeight.w800);
+    final label = _text(17, const Color(0xFFE8ECF5), weight: FontWeight.w600);
+    final pts = _text(17, const Color(0xFFFFD23F), weight: FontWeight.w800);
     for (var i = 0; i < r.items.length; i++) {
       final appear = ((_t - 0.25 - i * 0.14) / 0.15).clamp(0.0, 1.0);
       if (appear > 0) {
@@ -142,9 +142,9 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
     if (r.multiplier > 1) {
       final appear = ((_t - 0.25 - r.items.length * 0.14) / 0.15).clamp(0.0, 1.0);
       if (appear > 0) {
-        _text(15, accent, weight: FontWeight.w800)
+        _text(17, accent, weight: FontWeight.w800)
             .render(canvas, 'SERİ', Vector2(x0, y), anchor: Anchor.centerLeft);
-        _text(15, accent, weight: FontWeight.w900)
+        _text(17, accent, weight: FontWeight.w900)
             .render(canvas, '×${_fmt(r.multiplier)}', Vector2(x1, y), anchor: Anchor.centerRight);
       }
       y += 22;
@@ -153,9 +153,9 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
     // Toplam: sayarak artar.
     final countT = ((_t - 0.3 - lines * 0.14) / 0.4).clamp(0.0, 1.0);
     final shown = (r.total * _ease(countT)).round();
-    _text(13, const Color(0xFFB9C2D8), weight: FontWeight.w700, spacing: 1.5)
+    _text(15, const Color(0xFFB9C2D8), weight: FontWeight.w700, spacing: 1.5)
         .render(canvas, 'TOPLAM', Vector2(x0, y + 4), anchor: Anchor.centerLeft);
-    _text(24, const Color(0xFFFFFFFF), weight: FontWeight.w900)
+    _text(27, const Color(0xFFFFFFFF), weight: FontWeight.w900)
         .render(canvas, '+$shown', Vector2(x1, y + 4), anchor: Anchor.centerRight);
 
     // Tribün coşkusu çubuğu.
@@ -164,7 +164,7 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
     final fillT = _ease(((_t - 0.6) / 0.8));
     final value = _hypeFrom + (_hypeTo - _hypeFrom) * fillT;
     final full = value >= 0.999;
-    _text(11, const Color(0xFFB9C2D8), weight: FontWeight.w800, spacing: 1.5).render(
+    _text(13, const Color(0xFFB9C2D8), weight: FontWeight.w800, spacing: 1.5).render(
         canvas, full ? 'TRİBÜNLER COŞTU!' : 'TRİBÜN COŞKUSU', Vector2(barL, barY - 12),
         anchor: Anchor.centerLeft);
     final track = RRect.fromLTRBR(barL, barY - 4, barR, barY + 6, const Radius.circular(5));

@@ -24,6 +24,10 @@ CC0 eserler için zorunlu değil, ama teşekkür olarak yazıyoruz. Ayrıntılı
 Boss modelleri oyun için değiştirildi: küçültüldü, duruşları ayarlandı; trolün sopası ve kertenkele adamın kılıcı
 kaldırıldı.
 
+**Yazı tipi**
+
+- Barlow Condensed, **The Barlow Project Authors** (SIL OFL 1.1)
+
 **Yazılım**
 
 - Flutter (BSD-3-Clause), Flame (MIT), flutter_scene (MIT), vector_math (BSD-3-Clause),
