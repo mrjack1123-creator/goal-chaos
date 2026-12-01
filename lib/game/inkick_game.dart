@@ -15,6 +15,7 @@ import '../physics/free_kick.dart';
 import '../physics/keeper.dart' show CrocKeeper;
 import '../physics/kicker.dart';
 import '../physics/shot_fitter.dart';
+import '../physics/tower.dart';
 import '../physics/vec3.dart';
 import '../render3d/renderer.dart';
 import 'hype_banner.dart';
@@ -133,17 +134,9 @@ class InkickGame extends FlameGame {
   bool infiniteTries = false;
   Set<Prank>? testPranks;
 
-  /// Şaka tanıtım katları (şaka rehberi de bunu kullanır).
-  static const prankIntro = <int, Prank>{
-    3: Prank.reverseSpin, 4: Prank.storm, 6: Prank.ice, 7: Prank.teleportWall, 8: Prank.twinKeeper, 9: Prank.slidingGoal,
-    11: Prank.narrowGoal, 12: Prank.invisibleKeeper, 13: Prank.rubberPosts, 14: Prank.balloons,
-    16: Prank.giantBall, 17: Prank.miniBall, 18: Prank.timedShot,
-  };
-
-  /// Boss katları: 5 zürafa, 10 kertenkeleler, 15 timsah, 20 ayı, 25 trol.
-  static const bossNames = <int, String>{
-    5: 'ZÜRAFA', 10: 'KERTENKELE ADAMLAR', 15: 'TİMSAH', 20: 'AYI', 25: 'TROL',
-  };
+  /// Şaka tanıtım katları ve boss adları (kurallar `Tower`da; şaka rehberi ve test menüsü bunları okur).
+  static const prankIntro = Tower.prankIntro;
+  static const bossNames = Tower.bossNames;
 
   /// Test menüsü: doğrudan [floor]. kata geç (şakaları elle seçmek için [pranks]).
   void adminJump(int floor, {Set<Prank>? pranks}) {
@@ -189,20 +182,6 @@ class InkickGame extends FlameGame {
 
   /// Yeni katın şaka kartının başladığı an.
   double floorIntroAt = -10;
-
-  /// [floor] katının şakaları. 1–2 şakasız; boss katları şakasız (boss yeter);
-  /// 3–9 her şaka bir kez tanıtılır; 11'den sonra ikişer şaka rastgele birleşir.
-  Set<Prank> pranksFor(int floor) {
-    if (floor <= 2 || floor % 5 == 0) return const {};
-    final first = prankIntro[floor];
-    if (first != null) return {first};
-    final r = math.Random(floor * 7919 + _runSeed);
-    final all = [...Prank.values]..shuffle(r);
-    final picked = floor < 11 ? {all.first} : {all[0], all[1]};
-    // Dev ve mini top aynı anda olmaz.
-    if (picked.contains(Prank.giantBall) && picked.contains(Prank.miniBall)) picked.remove(Prank.miniBall);
-    return picked;
-  }
 
   /// Her kule koşusu farklı şaka birleşimleri getirsin.
   int _runSeed = 1;
@@ -363,25 +342,8 @@ class InkickGame extends FlameGame {
   void _nextKick({required bool newSpot}) {
     if (newSpot) {
       spot++;
-      final boss = spot % 5 == 4;
-      // Boss sırası (tasarım 4.6): zürafa, kertenkeleler, timsah, ayı, trol (kertenkele barajıyla).
-      final kind = (spot ~/ 5) % 5; // 0 zürafa, 1 kertenkeleler, 2 timsah, 3 ayı, 4 trol + kertenkeleler
-      final troll = boss && kind == 4;
-      final lizards = boss && (kind == 1 || troll); // son sınav: trol kertenkele barajıyla gelir
-      final croc = boss && kind == 2;
-      final bear = boss && kind == 3;
-      final giraffe = boss && kind == 0;
-      setup = FreeKickSetup.standard(
-        ballX: (_rng.nextDouble() * 12 - 6),
-        distance: 18 + _rng.nextDouble() * 9,
-        wallCount: giraffe ? 1 : (lizards ? 4 : 3 + _rng.nextInt(3)), // boss zürafa tek başına baraj (tasarım 4.6)
-        giraffe: giraffe,
-        bear: bear,
-        croc: croc,
-        lizards: lizards,
-        troll: troll,
-        pranks: boss ? const {} : (testPranks ?? pranksFor(spot + 1)),
-      );
+      final boss = Tower.isBoss(floor);
+      setup = Tower.setupFor(floor, _rng, runSeed: _runSeed, testPranks: testPranks);
       attemptsLeft = 3;
       // Ulaşılan en yüksek kat hemen saklanır (şaka rehberi buna göre açılır).
       if (!testMode && floor > bestFloor) {
@@ -422,8 +384,7 @@ class InkickGame extends FlameGame {
     // Kayan kale: kale her atıştan önce yer değiştirir; kamera da yeni yere kayar.
     if (setup.pranks.contains(Prank.slidingGoal)) {
       final from = camera3d;
-      final sign = _lastGoalX >= 0 ? -1.0 : 1.0;
-      setup = setup.withGoalX(sign * (1.6 + _rng.nextDouble() * 1.6));
+      setup = setup.withGoalX(Tower.slideGoalX(_rng, _lastGoalX));
       _lastGoalX = setup.goalX;
       camera3d = Camera.forSetup(setup, size.x, size.y);
       if (_camReady) {
@@ -849,6 +810,9 @@ class PitchView extends PositionComponent
         const cols = [Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFEC407A), Color(0xFFFB8C00)];
         final col = cols[b.colorIndex % cols.length];
         r3.sphere(b.at(w.time), b.radius, (n, _) => col, gloss: 0.8, segments: 16);
+        final p = b.at(w.time);
+        r3.capsule(Vec3(p.x, p.y - b.radius * 1.1, p.z), Vec3(p.x, p.y - b.radius * 1.1 - 0.9, p.z), 0.014, null,
+            color: const Color(0xFFF2F2F2), gloss: 0.2);
       }
     }
     canvas.restore();
@@ -1282,7 +1246,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
 
     // Sağ üst: puan ve gol / atış.
     final scoreText = '${game.score}';
-    final sub = '${game.goals}/${game.shots}';
+    final sub = 'GOL ${game.goals}/${game.shots}';
     final sw = _score.getLineMetrics(scoreText).width + _small.getLineMetrics(sub).width + 14;
     final scoreRect = Rect.fromLTWH(s.x - sw - 40, 14, sw + 28, 36);
     _pill(canvas, scoreRect);

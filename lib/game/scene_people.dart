@@ -280,6 +280,7 @@ class ScenePeople {
   final List<fs.Node> _posts = [];
   final List<fs.PhysicallyBasedMaterial> _postMats = [];
   final List<fs.Node> _balloonNodes = [];
+  final List<fs.Node> _balloonStrings = [];
   final Map<int, fs.Texture2D> _ballTex = {};
   fs.PhysicallyBasedMaterial? _ballMat;
 
@@ -430,6 +431,18 @@ class ScenePeople {
       )..visible = false;
       _balloonNodes.add(n);
       scene.add(n);
+      // Balonun ipi: incecik beyaz çubuk.
+      final str = fs.Node(
+        mesh: fs.Mesh(
+          fs.CylinderGeometry(bottomRadius: 1, topRadius: 1, height: 1, radialSegments: 6),
+          fs.PhysicallyBasedMaterial()
+            ..baseColorFactor = vm.Vector4(0.95, 0.95, 0.95, 1)
+            ..roughnessFactor = 0.6
+            ..metallicFactor = 0,
+        ),
+      )..visible = false;
+      _balloonStrings.add(str);
+      scene.add(str);
     }
   }
 
@@ -648,12 +661,20 @@ class ScenePeople {
       final n = _balloonNodes[i];
       if (i >= list.length || list[i].popped) {
         n.visible = false;
+        _balloonStrings[i].visible = false;
         continue;
       }
       final b = list[i];
       n.visible = true;
       n.localTransform = vm.Matrix4.compose(
           _v(b.at(t)), vm.Quaternion.identity(), vm.Vector3(b.radius * 0.9, b.radius * 1.1, b.radius * 0.9));
+      // İp: balonun altından 0,9 m aşağı.
+      final p = b.at(t);
+      final bottom = p.y - b.radius * 1.1;
+      _balloonStrings[i]
+        ..visible = true
+        ..localTransform = vm.Matrix4.compose(
+            _v(Vec3(p.x, bottom - 0.45, p.z)), vm.Quaternion.identity(), vm.Vector3(0.014, 0.9, 0.014));
       final m = n.mesh!.primitives.first.material as fs.PhysicallyBasedMaterial;
       final c = _balloonColors[b.colorIndex % _balloonColors.length];
       m.baseColorFactor = vm.Vector4(c[0], c[1], c[2], 1);

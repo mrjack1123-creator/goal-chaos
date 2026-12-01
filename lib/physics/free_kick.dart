@@ -58,7 +58,7 @@ class FreeKickSetup {
 
   /// Trolün yeteneği: geç tepki, çok yavaş, yana yatamaz, eli 1 m'nin altına inmez.
   static const trollSkill = KeeperSkill(
-      reaction: 0.42, diveSpeed: 3.0, maxDive: 1.1, handSpeed: 6, read: 0.35, catchSpeed: 22, maxRoll: 0.5, minHandY: 1.0);
+      reaction: 0.3, diveSpeed: 3.8, maxDive: 1.3, handSpeed: 7, read: 0.35, catchSpeed: 22, maxRoll: 0.5, minHandY: 1.0);
 
   /// Boss: kaleci timsah mı? (Yerde yatar: alçak topları keser, doksanlar açık.)
   final bool crocKeeper;
@@ -67,7 +67,7 @@ class FreeKickSetup {
   static const crocSkill = KeeperSkill(reaction: 0.28, diveSpeed: 4.6, maxDive: 2.3, read: 0.3, catchSpeed: 14);
 
   /// Ayının yeteneği: geç tepki, yavaş dalış, falsoyu az okur (tasarım 4.6).
-  static const bearSkill = KeeperSkill(reaction: 0.46, diveSpeed: 4.1, maxDive: 1.3, handSpeed: 7, read: 0.15, catchSpeed: 24);
+  static const bearSkill = KeeperSkill(reaction: 0.34, diveSpeed: 6.0, maxDive: 2.1, handSpeed: 9, read: 0.3, catchSpeed: 24);
 
   const FreeKickSetup({
     required this.ballX,
@@ -153,12 +153,12 @@ class FreeKickSetup {
   Vec3 get ballStart => Vec3(ballX, ballRadius, 0);
 
   /// Daralan kale şakasında dar, yoksa normal yarım genişlik.
-  static const double narrowHalfWidth = 2.2;
+  static const double narrowHalfWidth = 2.8;
   static double halfWidthFor(Set<Prank> p) => p.contains(Prank.narrowGoal) ? narrowHalfWidth : goalHalfWidth;
   double get goalHW => halfWidthFor(pranks);
 
   /// Dev / mini top şakasında topun büyüklüğü (çarpışma ve çizim).
-  double get ballScale => pranks.contains(Prank.giantBall) ? 2.6 : (pranks.contains(Prank.miniBall) ? 0.5 : 1.0);
+  double get ballScale => pranks.contains(Prank.giantBall) ? 1.5 : (pranks.contains(Prank.miniBall) ? 0.8 : 1.0);
   double get ballRadius => BallPhysics.radius * ballScale;
 
   double get wallHalfWidth => wallCount * wallPlayerWidth / 2;
@@ -324,7 +324,7 @@ class FlightSim {
         // Timsahın başı uzak direğe doğru (falsolu şutlar çoğunlukla oraya gider).
         ? CrocKeeper(skill: setup.keeper, homeX: keeperX, z: setup.distance - 0.45, dir: setup.ballX <= 0 ? 1 : -1)
         : Keeper(
-            skill: setup.keeper,
+            skill: twinOn ? setup.keeper.slower() : setup.keeper,
             homeX: x1,
             z: setup.distance - 0.45,
             shape: setup.trollKeeper ? BodyShape.troll : (setup.bearKeeper ? BodyShape.bear : BodyShape.human),
@@ -332,7 +332,7 @@ class FlightSim {
           );
     if (twinOn) {
       twin = Keeper(
-        skill: setup.keeper,
+        skill: setup.keeper.slower(),
         homeX: (keeperX + 1.25).clamp(gx - 2.6, gx + 2.6),
         z: setup.distance - 0.45,
       );

@@ -469,8 +469,8 @@ void main() {
       final big = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.giantBall});
       final mini = FreeKickSetup.standard(ballX: 0, wallCount: 0, pranks: {Prank.miniBall});
       final normal = FreeKickSetup.standard(ballX: 0, wallCount: 0);
-      expect(big.ballRadius, greaterThan(normal.ballRadius * 2));
-      expect(mini.ballRadius, lessThan(normal.ballRadius * 0.6));
+      expect(big.ballRadius, greaterThan(normal.ballRadius * 1.4));
+      expect(mini.ballRadius, lessThan(normal.ballRadius * 0.85));
       expect(big.ballStart.y, closeTo(big.ballRadius, 1e-9));
       // Dev top kalede yine gol olabilir (çizgiyi tamamen geçince).
       expect(run(big, ShotFitter.aimAt(big, const Vec3(3.1, 2.0, 22), speed: 26)), Outcome.goal);

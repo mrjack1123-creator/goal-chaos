@@ -1,0 +1,91 @@
+import 'dart:math' as math;
+
+import 'free_kick.dart';
+
+/// Trol Kulesi kuralları (tasarım 4.0): hangi katta hangi boss ve şaka çıkar, kat nasıl kurulur.
+/// Saf Dart: oyundan bağımsız olduğu için denge botu ve testler de aynı kuralları kullanır.
+class Tower {
+  Tower._();
+
+  /// Şaka tanıtım katları (şaka rehberi de bunu kullanır).
+  static const prankIntro = <int, Prank>{
+    3: Prank.reverseSpin,
+    4: Prank.storm,
+    6: Prank.ice,
+    7: Prank.teleportWall,
+    8: Prank.twinKeeper,
+    9: Prank.slidingGoal,
+    11: Prank.narrowGoal,
+    12: Prank.invisibleKeeper,
+    13: Prank.rubberPosts,
+    14: Prank.balloons,
+    16: Prank.giantBall,
+    17: Prank.miniBall,
+    18: Prank.timedShot,
+  };
+
+  /// Boss katları: 5 zürafa, 10 kertenkeleler, 15 timsah, 20 ayı, 25 trol (sonra başa döner).
+  static const bossNames = <int, String>{
+    5: 'ZÜRAFA',
+    10: 'KERTENKELE ADAMLAR',
+    15: 'TİMSAH',
+    20: 'AYI',
+    25: 'TROL',
+  };
+
+  static bool isBoss(int floor) => floor % 5 == 0;
+
+  /// Tek başına bile zorlayan şakalar; ikisi aynı katta birleşmez.
+  static const hardPranks = {Prank.twinKeeper, Prank.narrowGoal, Prank.giantBall, Prank.invisibleKeeper};
+
+  /// [floor] katının şakaları. 1–2 şakasız; boss katları şakasız (boss yeter);
+  /// tanıtım katlarında her şaka bir kez tek başına gelir; sonra ikişer şaka rastgele birleşir.
+  static Set<Prank> pranksFor(int floor, [int runSeed = 1]) {
+    if (floor <= 2 || isBoss(floor)) return const {};
+    final first = prankIntro[floor];
+    if (first != null) return {first};
+    final r = math.Random(floor * 7919 + runSeed);
+    final all = [...Prank.values]..shuffle(r);
+    var picked = floor < 11 ? {all.first} : {all[0], all[1]};
+    // Zor şakalardan ikisi aynı katta birleşmesin (kaçınılmaz bir kat olur).
+    if (picked.length == 2 && picked.every(hardPranks.contains)) {
+      final easy = all.firstWhere((p) => !hardPranks.contains(p));
+      picked = {picked.first, easy};
+    }
+    // Dev ve mini top aynı anda olmaz.
+    if (picked.contains(Prank.giantBall) && picked.contains(Prank.miniBall)) picked.remove(Prank.miniBall);
+    return picked;
+  }
+
+  /// [floor] katının pozisyonunu kurar (top yeri, mesafe, baraj, boss).
+  /// [testPranks] verilirse (test menüsü) katın kendi şakaları yerine onlar kullanılır.
+  static FreeKickSetup setupFor(int floor, math.Random rng, {int runSeed = 1, Set<Prank>? testPranks}) {
+    final spot = floor - 1;
+    final boss = isBoss(floor);
+    // Boss sırası (tasarım 4.6): zürafa, kertenkeleler, timsah, ayı, trol (kertenkele barajıyla).
+    final kind = (spot ~/ 5) % 5; // 0 zürafa, 1 kertenkeleler, 2 timsah, 3 ayı, 4 trol + kertenkeleler
+    final troll = boss && kind == 4;
+    final lizards = boss && (kind == 1 || troll); // son sınav: trol kertenkele barajıyla gelir
+    final croc = boss && kind == 2;
+    final bear = boss && kind == 3;
+    final giraffe = boss && kind == 0;
+    // Boss katlarında (zürafa, kertenkeleler) kaleci de bir kademe daha iyidir.
+    final keeper = KeeperSkill.forFloor(boss ? floor + 8 : floor);
+    return FreeKickSetup.standard(
+      keeper: keeper,
+      ballX: rng.nextDouble() * 12 - 6,
+      distance: 18 + rng.nextDouble() * 9,
+      wallCount: giraffe ? 1 : (lizards ? 4 : 3 + rng.nextInt(3)), // boss zürafa tek başına baraj (tasarım 4.6)
+      giraffe: giraffe,
+      bear: bear,
+      croc: croc,
+      lizards: lizards,
+      troll: troll,
+      pranks: boss ? const {} : (testPranks ?? pranksFor(floor, runSeed)),
+    );
+  }
+
+  /// Kayan kale: yeni kale ortası; her seferinde öncekinin tersi yana, 1,6–3,2 m.
+  static double slideGoalX(math.Random rng, double lastGoalX) =>
+      (lastGoalX >= 0 ? -1.0 : 1.0) * (1.6 + rng.nextDouble() * 1.6);
+}

@@ -40,6 +40,33 @@ class KeeperSkill {
     this.maxRoll = 1.5,
     this.minHandY = 0,
   });
+
+  /// Normal katların kalecisi: 1. katta yavaş ve falsoya kanar, 30. katta hızlı ve falsoyu okur.
+  /// Ortası (~15. kat) varsayılan beceridir. 30'dan sonra (sonsuz kule) en zor hâlde kalır.
+  /// Denge botu (test/denge_botu_test.dart) bu eğriyi ölçer.
+  factory KeeperSkill.forFloor(int floor) {
+    final t = ((floor - 1) / 29).clamp(0.0, 1.0);
+    double l(double a, double b) => a + (b - a) * t;
+    return KeeperSkill(
+      reaction: l(0.40, 0.23),
+      diveSpeed: l(4.4, 6.5),
+      maxDive: l(1.45, 1.95),
+      handSpeed: l(7.5, 10.5),
+      read: l(0.15, 0.45),
+    );
+  }
+
+  /// Daha yavaş ve kısa menzilli kopya (ikiz kaleci şakasında her biri tek başına daha zayıf).
+  KeeperSkill slower({double reactionAdd = 0.08, double speed = 0.85, double reach = 0.8}) => KeeperSkill(
+        reaction: reaction + reactionAdd,
+        diveSpeed: diveSpeed * speed,
+        maxDive: maxDive * reach,
+        handSpeed: handSpeed * speed,
+        read: read,
+        catchSpeed: catchSpeed,
+        maxRoll: maxRoll,
+        minHandY: minHandY,
+      );
 }
 
 /// Kalecinin hareketi. Görünen vücut ile çarpışan vücut aynıdır:

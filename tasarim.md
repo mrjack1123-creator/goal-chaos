@@ -81,12 +81,12 @@ Oyunun tek ana modu. Oyun bütünüyle "trollük" üzerine kurulu: her kat seni 
 | Işınlanan baraj | Vuruş anında baraj topun öbür yanına ışınlanır |
 | İkiz kaleci | Kalede iki kaleci var |
 | Kayan kale | Kale her atıştan önce 1,6–3,2 m yana kayar (kamera da kayar), kaleci ve file onunla gelir |
-| Daralan kale | Kale çok dar (yarım genişlik 2,2 m) |
+| Daralan kale | Kale dar (yarım genişlik 2,8 m) |
 | Görünmez kaleci | Kaleci gol ya da kurtarışa dek çizilmez |
 | Lastik direk | Direkler pembe; top sertçe geri fırlar (sekme katsayısı 1,5) |
 | Balonlar | Kalenin önünde 4 balon süzülür; topa değen patlar, top yavaşlar ve sapar |
-| Dev top | Top 2,6 kat büyük (çarpışma da) |
-| Mini top | Top yarı boyda |
+| Dev top | Top 1,5 kat büyük (çarpışma da) |
+| Mini top | Top 0,8 boyda |
 | Saatli atış | Atış için 8 saniye var; süre dolunca atış hakkı yanar |
 
 **Sonra eklenebilecekler:** (yeni fikirler buraya)
