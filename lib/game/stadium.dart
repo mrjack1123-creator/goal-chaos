@@ -141,7 +141,7 @@ class StadiumBackdrop extends Component with HasGameReference<InkickGame> {
 
   @override
   void render(Canvas canvas) {
-    final cam = game.camera3d;
+    final cam = game.viewCam;
     if (!identical(cam, _builtFor) || _back == null || (!_builtWithGrass && game.grass != null)) {
       _rebuild(cam);
     }

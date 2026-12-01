@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'game/inkick_game.dart';
 import 'ui/loading_screen.dart';
 import 'ui/menu.dart';
+import 'ui/menu_art.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,31 +29,45 @@ class _InkickAppState extends State<InkickApp> {
   Widget build(BuildContext context) {
     // Oyun dikey telefon ekranı için tasarlandı. Geniş pencerede (bilgisayar tarayıcısı)
     // ortada telefon oranlı bir alanda çizilir: hem doğru görünür hem de çizilecek piksel
-    // ~3 kat azalır (1920×955 pencerede saniyede 10 kare yerine çok daha akıcı).
+    // ~3 kat azalır. Yanlar koyu degrade ve kayan ışıklarla doldurulur (düz renk değil).
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: ColoredBox(
-        color: const Color(0xFF0B1A33),
-        child: Center(
-          child: LayoutBuilder(builder: (context, c) {
-            const maxAspect = 0.62; // genişlik / yükseklik: en çok bu kadar geniş
-            final w = c.maxWidth > c.maxHeight * maxAspect ? c.maxHeight * maxAspect : c.maxWidth;
-            return ClipRect(child: SizedBox(
-              width: w,
-              height: c.maxHeight,
-              child: GameWidget(
-                game: _game,
-                loadingBuilder: (context) => const LoadingScreen(),
-                overlayBuilderMap: {
-                  'menu': (context, InkickGame g) => MainMenu(game: g),
-                  'pause': (context, InkickGame g) => PauseButton(game: g),
-                },
-                initialActiveOverlays: const ['menu'],
+      child: LayoutBuilder(builder: (context, c) {
+        const maxAspect = 0.62; // genişlik / yükseklik: en çok bu kadar geniş
+        final w = c.maxWidth > c.maxHeight * maxAspect ? c.maxHeight * maxAspect : c.maxWidth;
+        final sides = c.maxWidth > w + 40;
+        return Stack(children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF0B1A33), Color(0xFF123D2A)],
+                ),
               ),
-            ));
-          }),
-        ),
-      ),
+            ),
+          ),
+          if (sides) const Positioned.fill(child: MenuBackdrop()),
+          Center(
+            child: ClipRect(
+              child: SizedBox(
+                width: w,
+                height: c.maxHeight,
+                child: GameWidget(
+                  game: _game,
+                  loadingBuilder: (context) => const LoadingScreen(),
+                  overlayBuilderMap: {
+                    'menu': (context, InkickGame g) => MainMenu(game: g),
+                    'pause': (context, InkickGame g) => PauseButton(game: g),
+                  },
+                  initialActiveOverlays: const ['menu'],
+                ),
+              ),
+            ),
+          ),
+        ]);
+      }),
     );
   }
 }

@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../game/sound.dart';
 import 'glyphs.dart';
+import 'scale.dart';
 
 /// Menü ekranlarının ortak parçaları: renkler, yazı, eğik (yayın grafiği) düğmeler ve kartlar.
 /// Dil: koyu zemin, altın vurgu, dar ve eğik yazı (Barlow Condensed), eğik köşeli şekiller,
@@ -205,7 +207,10 @@ class _SkewButtonState extends State<SkewButton> with SingleTickerProviderStateM
       onTapDown: (_) => setState(() => _down = true),
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTap: () {
+        Sound.play('pling', volume: 0.3);
+        widget.onTap();
+      },
       child: AnimatedScale(
         scale: _down ? 0.96 : 1,
         duration: const Duration(milliseconds: 90),
@@ -275,7 +280,10 @@ class _MenuTileState extends State<MenuTile> {
       onTapDown: (_) => setState(() => _down = true),
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTap: () {
+        Sound.play('pling', volume: 0.3);
+        widget.onTap();
+      },
       child: AnimatedScale(
         scale: _down ? 0.95 : 1,
         duration: const Duration(milliseconds: 90),
@@ -426,5 +434,37 @@ class UiCard extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// İçeriği 390 px'lik tasarım genişliğinde yerleştirip ekrana oranlar: dar ekranda küçülür,
+/// geniş çerçevede büyür. Dokunma da doğru çalışır.
+class ScaledBox extends StatelessWidget {
+  final Widget child;
+  const ScaledBox({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, bc) {
+      final k = uiScale(bc.maxWidth);
+      return ClipRect(
+        child: SizedBox(
+          width: bc.maxWidth,
+          height: bc.maxHeight,
+          child: Transform.scale(
+            scale: k,
+            alignment: Alignment.topLeft,
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: bc.maxWidth / k,
+              maxWidth: bc.maxWidth / k,
+              minHeight: bc.maxHeight / k,
+              maxHeight: bc.maxHeight / k,
+              child: child,
+            ),
+          ),
+        ),
+      );
+    });
   }
 }

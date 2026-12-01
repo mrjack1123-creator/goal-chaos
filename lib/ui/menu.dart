@@ -65,9 +65,10 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
     };
     return Stack(children: [
       const Positioned.fill(child: MenuBackdrop()),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        child: SafeArea(child: body),
+      SafeArea(
+        child: ScaledBox(
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 22), child: body),
+        ),
       ),
     ]);
   }
@@ -117,10 +118,10 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
             _stat(Glyph.ball, 'GOL', '${g.totalGoals}'),
             _stat(Glyph.star, 'SKOR', '${g.bestScore}'),
           ])),
-          const Spacer(flex: 2),
-          _in(1, Center(child: InkickLogo(width: math.min(c.maxWidth - 20, 330)))),
-          const SizedBox(height: 4),
+          const Spacer(flex: 1),
           _in(2, const ModeTag('TROL KULESİ')),
+          const SizedBox(height: 2),
+          _in(1, Center(child: InkickLogo(width: math.min(c.maxWidth - 40, 300)))),
           if (g.testMode)
             Padding(
               padding: const EdgeInsets.only(top: 10),

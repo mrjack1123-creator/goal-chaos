@@ -28,6 +28,21 @@ class Camera {
   factory Camera.look(Vec3 pos, double yaw, double w, double h, {double focalScale = 1.0}) =>
       Camera._(w, h, pos, math.sin(yaw), math.cos(yaw), h * focalScale, h * 0.5);
 
+  /// Ana menü kamerası ("kahraman" kadrajı): şutçunun hemen arkasında, alçakta ve biraz sağında.
+  /// Şutçu büyük, kale ve tribün arkada görünür; ekranın üst-orta bölümüne oturur.
+  factory Camera.hero(FreeKickSetup s, double w, double h) {
+    final ball = s.ballStart;
+    final goal = Vec3(s.goalX, 0, s.distance);
+    var dx = goal.x - ball.x, dz = goal.z - ball.z;
+    final len = math.sqrt(dx * dx + dz * dz);
+    dx /= len;
+    dz /= len;
+    // Kamera yönü (dx, dz); sağ vektör (dz, -dx).
+    // Şutçu topun 1,45 m gerisinde ve 0,62 m solunda durur (Kicker._at): kamera onu soluna alır.
+    final pos = Vec3(ball.x - dx * 4.6 - dz * 0.42, 1.45, ball.z - dz * 4.6 + dx * 0.42);
+    return Camera._(w, h, pos, dx, dz, h * 1.0, h * 0.44);
+  }
+
   factory Camera.forSetup(FreeKickSetup s, double w, double h) {
     final ball = s.ballStart;
     final goal = Vec3(s.goalX, 0, s.distance);

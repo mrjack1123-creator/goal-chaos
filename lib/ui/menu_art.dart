@@ -48,8 +48,8 @@ class _BackdropPainter extends CustomPainter {
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xE60A0518), Color(0x990A0518), Color(0xB30A0518), Color(0xF20A0518)],
-            stops: [0, 0.35, 0.62, 1],
+            colors: [Color(0xD90A0518), Color(0x660A0518), Color(0x330A0518), Color(0xB80A0518), Color(0xF20A0518)],
+            stops: [0, 0.28, 0.5, 0.68, 1],
           ).createShader(full));
     // Kayan eğik ışık bantları.
     void band(double phase, double w, Color color) {

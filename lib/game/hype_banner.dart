@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+
+import '../ui/scale.dart';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
@@ -58,9 +60,18 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
 
   @override
   void render(Canvas canvas) {
+    if (_report == null) return;
+    // Tasarım 390 px genişlik içindir; dar/geniş ekrana oranlanır.
+    final k = uiScale(game.size.x);
+    canvas.save();
+    canvas.scale(k);
+    _draw(canvas, game.size / k);
+    canvas.restore();
+  }
+
+  void _draw(Canvas canvas, Vector2 s) {
     final r = _report;
     if (r == null) return;
-    final s = game.size;
     final accent = tierColor(r.streak);
 
     // Giriş: alttan kayar. Çıkış: solar.

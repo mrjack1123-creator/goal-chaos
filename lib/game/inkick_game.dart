@@ -11,6 +11,7 @@ import 'package:flutter/painting.dart' show TextStyle, FontWeight, FontStyle, Sh
 import '../physics/ball.dart';
 import '../physics/body.dart';
 import '../physics/auto_player.dart';
+import '../ui/scale.dart';
 import '../physics/camera.dart';
 import '../physics/free_kick.dart';
 import '../physics/keeper.dart' show CrocKeeper;
@@ -48,6 +49,23 @@ class InkickGame extends FlameGame {
   static List<Look> _peopleFor(int seed, Kit kit) =>
       [for (var i = 0; i < 6; i++) Look.person(seed * 31 + i, kit)];
   late Camera camera3d;
+
+  /// Ana menü açıkken sahne bu kamerayla çizilir (şutçu önde, "kahraman" kadrajı).
+  Camera? _menuCam;
+  FreeKickSetup? _menuCamFor;
+  Vector2? _menuCamSize;
+
+  Camera get menuCam {
+    if (_menuCam == null || !identical(_menuCamFor, setup) || _menuCamSize != size) {
+      _menuCam = Camera.hero(setup, size.x, size.y);
+      _menuCamFor = setup;
+      _menuCamSize = size.clone();
+    }
+    return _menuCam!;
+  }
+
+  /// Çizimde kullanılan kamera: menüde kahraman kadrajı, oyunda normal kamera.
+  Camera get viewCam => menuOpen ? menuCam : camera3d;
 
   /// Kayan kale şakası: kamera eski bakıştan yeniye kayarken [_slideFrom] doludur.
   Camera? _slideFrom, _slideTo;
@@ -709,7 +727,7 @@ class PitchView extends PositionComponent
     with DragCallbacks, HasGameReference<InkickGame> {
   bool _drawing = false;
 
-  Camera get cam => game.camera3d;
+  Camera get cam => game.viewCam;
   FreeKickSetup get setup => game.setup;
 
   @override
@@ -1307,7 +1325,15 @@ class Hud extends Component with HasGameReference<InkickGame> {
   void render(Canvas canvas) {
     // Menü açıkken oyun arayüzü (puan, kat, ipucu) menü başlıklarının üstüne binmesin.
     if (game.menuOpen) return;
-    final s = game.size;
+    // Tasarım 390 px genişlik içindir; dar/geniş ekrana oranlanır (yazılar taşmasın).
+    final k = uiScale(game.size.x);
+    canvas.save();
+    canvas.scale(k);
+    _renderUi(canvas, game.size / k);
+    canvas.restore();
+  }
+
+  void _renderUi(Canvas canvas, Vector2 s) {
 
     // Sağ üst: puan ve gol / atış.
     final scoreText = '${game.score}';
