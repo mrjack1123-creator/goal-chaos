@@ -35,6 +35,30 @@ class Tower {
 
   static bool isBoss(int floor) => floor % 5 == 0;
 
+  /// Günün Trolü: her gün herkese aynı 6 bölüm (5 normal + sonda boss).
+  static const dailyLevels = 6;
+  static const _dailyFloors = [4, 7, 9, 12, 14]; // boss olmayan zorluk basamakları
+
+  /// Bugünün anahtarı (yyyyMMdd). Test için [d] verilebilir.
+  static int dayKey([DateTime? d]) {
+    final t = d ?? DateTime.now();
+    return t.year * 10000 + t.month * 100 + t.day;
+  }
+
+  /// [day] gününün [level]. bölümü (0'dan). Aynı gün aynı sonuç: internetsiz.
+  static FreeKickSetup dailySetup(int day, int level) {
+    final rng = math.Random(day * 31 + level * 7919);
+    if (level >= dailyLevels - 1) {
+      // Boss: günün sırasına göre beş boss'tan biri.
+      return setupFor(5 * (1 + day % 5), rng);
+    }
+    final all = [...Prank.values]..shuffle(math.Random(day * 131 + level));
+    var picked = {all[0], all[1]};
+    if (picked.every(hardPranks.contains)) picked = {picked.first, all.firstWhere((p) => !hardPranks.contains(p))};
+    if (picked.contains(Prank.giantBall) && picked.contains(Prank.miniBall)) picked.remove(Prank.miniBall);
+    return setupFor(_dailyFloors[level], rng, testPranks: picked);
+  }
+
   /// Tek başına bile zorlayan şakalar; ikisi aynı katta birleşmez.
   static const hardPranks = {Prank.twinKeeper, Prank.narrowGoal, Prank.giantBall, Prank.invisibleKeeper};
 

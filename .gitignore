@@ -56,3 +56,4 @@ AuthKey_*
 *.keystore
 key.properties
 .env
+ekran_turu/

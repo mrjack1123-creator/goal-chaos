@@ -16,12 +16,21 @@ class Sound {
   static AudioPlayer? _crowd;
   static bool _loaded = false;
   static bool _started = false;
+  static bool _starting = false;
+
+  // Müzik: menüde ve oyunda ayrı döngü (tools/synth/muzik.dart). İstenen parça [setMusic] ile
+  // bildirilir; tarayıcı izin verince (ilk dokunuş) çalmaya başlar.
+  static AudioPlayer? _music;
+  static String? _musicPlaying;
+  static String _musicWant = 'muzik_menu';
+  static double _musicVol = 0.38;
 
   static const _files = [
     'kick.wav', 'post.wav', 'net.wav', 'glove.wav', 'whistle.wav',
     'crowd.wav', 'cheer.wav', 'ooh.wav', 'pling.wav',
     // Boss'lar: giriş ve gol yiyince.
     'roar.wav', 'growl.wav', 'hiss.wav', 'chatter.wav', 'snort.wav', 'groan.wav', 'snap.wav', 'stomp.wav',
+    'muzik_menu.wav', 'muzik_oyun.wav',
   ];
 
   static Future<void> load() async {
@@ -36,10 +45,38 @@ class Sound {
 
   /// İlk dokunuşta kalabalık uğultusunu başlatır.
   static Future<void> unlock() async {
-    if (!enabled || _started || muted) return;
-    _started = true;
+    if (!enabled || _started || _starting || muted) return;
+    _starting = true;
     try {
       _crowd = await FlameAudio.loop('crowd.wav', volume: 0.25);
+      _started = true;
+    } catch (_) {}
+    _starting = false;
+    await _applyMusic();
+  }
+
+  /// Çalmasını istediğin müzik parçası ([name]: 'muzik_menu' ya da 'muzik_oyun') ve sesi.
+  static Future<void> setMusic(String name, double volume) async {
+    _musicWant = name;
+    _musicVol = volume;
+    await _applyMusic();
+  }
+
+  static Future<void> _applyMusic() async {
+    if (!enabled || !_started) return;
+    try {
+      if (muted) {
+        await _music?.setVolume(0);
+        return;
+      }
+      if (_musicPlaying == _musicWant && _music != null) {
+        await _music!.setVolume(_musicVol);
+        return;
+      }
+      await _music?.stop();
+      _music = null;
+      _musicPlaying = _musicWant;
+      _music = await FlameAudio.loop(_musicWant + '.wav', volume: _musicVol);
     } catch (_) {}
   }
 
@@ -68,5 +105,6 @@ class Sound {
     _lastCrowd = -1;
     crowd(0);
     if (!m) unlock();
+    _applyMusic();
   }
 }

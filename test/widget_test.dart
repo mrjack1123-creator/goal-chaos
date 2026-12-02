@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:math' as math;
+import 'package:inkick/game/achievements.dart';
 import 'package:inkick/physics/tower.dart';
 import 'package:inkick/game/sketch.dart';
 import 'package:inkick/game/inkick_game.dart';
@@ -8,6 +9,7 @@ import 'package:inkick/physics/free_kick.dart';
 void main() {
   guideTests();
   towerTests();
+  dailyTests();
   test('wobble aynı tohumla aynı sonucu verir', () {
     final pts = Sketch.subdivide(Offset.zero, const Offset(100, 0));
     expect(Sketch.wobble(pts, seed: 3), Sketch.wobble(pts, seed: 3));
@@ -66,6 +68,40 @@ void towerTests() {
     for (var f = 19; f < 80; f++) {
       final p = Tower.pranksFor(f, f);
       expect(p.contains(Prank.giantBall) && p.contains(Prank.miniBall), isFalse);
+    }
+  });
+}
+
+void dailyTests() {
+  test('Günün Trolü: aynı gün aynı bölümler, sonuncusu boss, zor şakalar birleşmez', () {
+    for (var level = 0; level < Tower.dailyLevels; level++) {
+      final a = Tower.dailySetup(20261202, level), b = Tower.dailySetup(20261202, level);
+      expect(a.pranks, b.pranks);
+      expect(a.ballX, b.ballX);
+      expect(a.distance, b.distance);
+      if (level == Tower.dailyLevels - 1) {
+        expect(a.hasGiraffe || a.lizardWall || a.crocKeeper || a.bearKeeper || a.trollKeeper, isTrue);
+      } else {
+        expect(a.pranks.length, 2);
+        expect(a.pranks.every(Tower.hardPranks.contains), isFalse);
+        expect(a.pranks.contains(Prank.giantBall) && a.pranks.contains(Prank.miniBall), isFalse);
+      }
+    }
+    // Farklı günler farklı olur.
+    final days = {for (var d = 1; d <= 20; d++) Tower.dailySetup(20261200 + d, 0).pranks.map((p) => p.name).join(',')};
+    expect(days.length, greaterThan(5));
+  });
+
+  test('Günün anahtarı yyyyMMdd', () {
+    expect(Tower.dayKey(DateTime(2026, 12, 2)), 20261202);
+    expect(Tower.dayKey(DateTime(2027, 1, 9)), 20270109);
+  });
+
+  test('başarılar: kimlikler tek ve her boss\'un başarısı var', () {
+    final ids = achievementList.map((a) => a.id).toList();
+    expect(ids.toSet().length, ids.length);
+    for (final id in bossAchievement.values) {
+      expect(ids, contains(id));
     }
   });
 }

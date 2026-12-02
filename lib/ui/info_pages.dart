@@ -1,7 +1,10 @@
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 
+import '../game/achievements.dart';
 import '../game/inkick_game.dart';
+import '../physics/tower.dart';
+import 'glyphs.dart';
 import 'ui_kit.dart';
 
 /// NASIL OYNANIR: kısa, resimsiz adımlar.
@@ -186,6 +189,69 @@ class _CreditsPageState extends State<CreditsPage> {
           return Column(children: children);
         },
       ),
+    );
+  }
+}
+
+/// PROFİL: istatistikler ve başarılar.
+class ProfilePage extends StatelessWidget {
+  final InkickGame game;
+  final VoidCallback onBack;
+  const ProfilePage({super.key, required this.game, required this.onBack});
+
+  Widget _stat(String label, String value) => Expanded(
+        child: Container(
+          margin: const EdgeInsets.all(3),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xE61D1236), Color(0xE60F0A22)]),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: Column(children: [
+            Text(value, style: uiText(24, color: uiGold, italic: true, shadow: false), maxLines: 1),
+            Text(label, textAlign: TextAlign.center, style: uiText(10, color: uiSoft, w: FontWeight.w700, spacing: 0.8, shadow: false)),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final g = game;
+    final hit = g.totalShots == 0 ? 0 : (g.totalGoals * 100 / g.totalShots).round();
+    return UiPage(
+      title: 'PROFİL',
+      subtitle: '${g.achievements.length} / ${achievementList.length} başarı açıldı',
+      onBack: onBack,
+      child: Column(children: [
+        Row(children: [_stat('TOPLAM GOL', '${g.totalGoals}'), _stat('ATIŞ', '${g.totalShots}'), _stat('İSABET', '%$hit')]),
+        Row(children: [_stat('EN İYİ SERİ', '${g.bestStreak}'), _stat('DOKSAN', '${g.topCorners}'), _stat('REKOR BÖLÜM', '${g.bestFloor}')]),
+        Row(children: [
+          _stat('EN İYİ SKOR', '${g.bestScore}'),
+          _stat('GÜN SERİSİ', '${g.dailyStreakShown}'),
+          _stat('GÜNLÜK REKOR', '${g.dailyBestEver}/${Tower.dailyLevels}'),
+        ]),
+        const SizedBox(height: 12),
+        Align(alignment: Alignment.centerLeft, child: Text('BAŞARILAR', style: uiText(13, color: uiGold, spacing: 3))),
+        const SizedBox(height: 6),
+        for (final a in achievementList)
+          Builder(builder: (context) {
+            final open = g.achievements.contains(a.id);
+            return UiCard(
+              border: open ? uiGold : const Color(0x55FFFFFF),
+              child: Row(children: [
+                GlyphIcon(Glyph.star, size: 26, color: open ? uiGold : const Color(0x55FFFFFF)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(a.title, style: uiText(15, color: open ? const Color(0xFFFFFFFF) : uiSoft, spacing: 0.8)),
+                    Text(a.desc, style: uiText(12, w: FontWeight.w600, color: open ? const Color(0xFFE6EAF5) : const Color(0x99B9C2D8)).copyWith(shadows: const [])),
+                  ]),
+                ),
+              ]),
+            );
+          }),
+      ]),
     );
   }
 }

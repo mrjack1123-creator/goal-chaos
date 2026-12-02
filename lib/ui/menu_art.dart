@@ -98,7 +98,7 @@ class _InkickLogoState extends State<InkickLogo> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
-    final fs = w * 0.33;
+    final fs = w * 0.30;
     TextStyle base(Paint? fg, Color? col) => TextStyle(
           fontFamily: kFont,
           fontSize: fs,
@@ -132,9 +132,20 @@ class _InkickLogoState extends State<InkickLogo> with SingleTickerProviderStateM
               animation: _c, builder: (_, __) => CustomPaint(painter: _TrailPainter(Curves.easeOutCubic.transform((_c.value * 1.6).clamp(0.0, 1.0))))),
         ),
         // Gölge ve kalın kenar
-        Transform.translate(offset: Offset(0, fs * 0.07), child: Text('INKICK', style: base(Paint()..color = const Color(0xFF7A3F00), null))),
-        Text('INKICK', style: base(outline, null)),
-        Text('INKICK', style: base(fill, null)),
+        // Tek satır: sığmazsa küçülür (eskiden "INKIC / K" diye ikiye bölünebiliyordu).
+        SizedBox(
+          width: w,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Stack(children: [
+              Transform.translate(
+                  offset: Offset(0, fs * 0.07),
+                  child: Text('INKICK', softWrap: false, maxLines: 1, style: base(Paint()..color = const Color(0xFF7A3F00), null))),
+              Text('INKICK', softWrap: false, maxLines: 1, style: base(outline, null)),
+              Text('INKICK', softWrap: false, maxLines: 1, style: base(fill, null)),
+            ]),
+          ),
+        ),
       ]),
     );
   }

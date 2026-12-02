@@ -216,6 +216,7 @@ class _SkewButtonState extends State<SkewButton> with SingleTickerProviderStateM
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) => setState(() => _down = false),
       onTap: () {
+        Sound.unlock(); // tarayıcı sesi ancak dokunuşla açar
         Sound.play('pling', volume: 0.3);
         widget.onTap();
       },
@@ -289,6 +290,7 @@ class _MenuTileState extends State<MenuTile> {
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) => setState(() => _down = false),
       onTap: () {
+        Sound.unlock(); // tarayıcı sesi ancak dokunuşla açar
         Sound.play('pling', volume: 0.3);
         widget.onTap();
       },
@@ -306,7 +308,11 @@ class _MenuTileState extends State<MenuTile> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(widget.label, style: uiText(19, italic: true, spacing: 0.5), maxLines: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(widget.label, softWrap: false, style: uiText(19, italic: true, spacing: 0.5), maxLines: 1),
+                    ),
                     if (widget.caption != null)
                       Text(widget.caption!, style: uiText(11, color: const Color(0xCCFFFFFF), w: FontWeight.w700, spacing: 1, shadow: false), maxLines: 1),
                   ]),

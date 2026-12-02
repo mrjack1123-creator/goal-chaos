@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flame/components.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flame/text.dart';
@@ -20,6 +21,7 @@ import '../physics/shot_fitter.dart';
 import '../physics/tower.dart';
 import '../physics/vec3.dart';
 import '../render3d/renderer.dart';
+import 'achievements.dart';
 import 'hype_banner.dart';
 import 'kits.dart';
 import 'projector.dart';
@@ -92,6 +94,37 @@ class InkickGame extends FlameGame {
   String? toast;
   double toastAt = -10;
 
+  // ---- İstatistikler, başarılar, Günün Trolü (kayıtlı)
+  int totalShots = 0, bestStreak = 0, topCorners = 0;
+  final Set<String> achievements = {};
+  int dailyStreak = 0, dailyLastDay = 0, dailyBestToday = 0, dailyBestEver = 0, dailyBestDay = 0;
+
+  /// Günün Trolü koşusu sürüyor mu, kaçıncı bölümde (0'dan).
+  bool dailyMode = false;
+  int dailyLevel = 0;
+
+  /// Oyun bitti kartının başlığı ve altyazısı (normal ve günlük koşuda farklı).
+  String overTitle = 'OYUN BİTTİ!', overSub = '';
+  double? _openMenuAt;
+
+  /// Bugün Günün Trolü oynandı mı, serisi kaç gün (dün oynandıysa sürer).
+  bool get dailyPlayedToday => dailyLastDay == Tower.dayKey();
+  int get dailyStreakShown {
+    final today = Tower.dayKey();
+    if (dailyLastDay == today) return dailyStreak;
+    final y = DateTime.now().subtract(const Duration(days: 1));
+    return dailyLastDay == Tower.dayKey(y) ? dailyStreak : 0;
+  }
+
+  /// İlk açılış rehberi: oyuncu ilk atışını yapana dek ekranda canlı gösterim durur.
+  /// Bitince `ogreticiBitti` kaydedilir (bir daha çıkmaz).
+  bool tutorialSeen = false;
+  bool tutorialActive = false;
+  double tutorialDoneAt = -10;
+
+  /// Akıllı ipucu: üst üste aynı tür kaçırış sayacı.
+  int _wallStreak = 0, _saveStreak = 0;
+
   /// Vuruş yapıldıysa dünya, yapılmadıysa null.
   FlightSim? get sim => pitch.kicked ? pitch : null;
 
@@ -150,6 +183,26 @@ class InkickGame extends FlameGame {
   /// Test menüsü: açıkken rekor, skor ve toplar kaydedilmez; denemeler sınırsız yapılabilir;
   /// şakalar elle seçilebilir (null: katın kendi şakaları).
   bool testMode = false;
+
+  /// Ekran turu çalışırken kayıtlı ilerleme değişmez (lib/dev/tur.dart).
+  bool tourMode = false;
+
+  /// Ekran turu: görüntü alınırken oyun zamanı durur.
+  bool tourFreeze = false;
+
+  /// Ekran turu: ana menünün hangi sayfaya geçeceğini söyler (home, balls, howTo, guide, credits, admin).
+  final ValueNotifier<String?> menuPageRequest = ValueNotifier(null);
+
+  /// Ekran turu: oyun zamanını kare hızından bağımsız, sabit adımlarla [seconds] sn ilerletir.
+  void tourAdvance(double seconds) {
+    final n = (seconds * 60).round().clamp(1, 100000);
+    for (var i = 0; i < n; i++) {
+      _step(1 / 60);
+    }
+  }
+
+  /// Ekran turu: oyunu hemen bitirir ("OYUN BİTTİ" ekranını göstermek için).
+  void towerOverNow() => _towerOver();
   bool infiniteTries = false;
   Set<Prank>? testPranks;
 
@@ -370,6 +423,13 @@ class InkickGame extends FlameGame {
   }
 
   void _startShot(Shot shot, bool power) {
+    if (!testMode && !tourMode && !autoPlay) totalShots++;
+    if (tutorialActive) {
+      tutorialActive = false;
+      tutorialSeen = true;
+      tutorialDoneAt = clock;
+      saveProgress();
+    }
     // Önce şutçu koşar; top, ayağı değdiği anda yola çıkar.
     _pendingShot = shot;
     _lastShot = shot;
@@ -384,14 +444,17 @@ class InkickGame extends FlameGame {
   void _nextKick({required bool newSpot}) {
     if (newSpot) {
       spot++;
-      final boss = Tower.isBoss(floor);
-      setup = Tower.setupFor(floor, _rng, runSeed: _runSeed, testPranks: testPranks);
+      setup = dailyMode
+          ? Tower.dailySetup(Tower.dayKey(), dailyLevel)
+          : Tower.setupFor(floor, _rng, runSeed: _runSeed, testPranks: testPranks);
+      final boss = bossKick;
       attemptsLeft = 3;
-      // Ulaşılan en yüksek kat hemen saklanır (şaka rehberi buna göre açılır).
-      if (!testMode && floor > bestFloor) {
+      // Ulaşılan en yüksek bölüm hemen saklanır (şaka rehberi buna göre açılır).
+      if (!testMode && !dailyMode && floor > bestFloor) {
         bestFloor = floor;
         saveProgress();
       }
+      _floorAchievements();
       if (setup.pranks.isNotEmpty) floorIntroAt = clock;
       if (boss) {
         bossIntroAt = clock;
@@ -455,12 +518,30 @@ class InkickGame extends FlameGame {
   }
 
   @override
+  // ignore: must_call_super
   void update(double dt) {
+    if (tourFreeze) return;
+    if (tourMode && dt > 0.04) {
+      // Ekran turu: tarayıcı sekmesi arka planda seyrek kare üretse de oyun zamanı gerçek hızda ilerler.
+      final n = (dt / 0.02).ceil().clamp(1, 100);
+      for (var i = 0; i < n; i++) {
+        _step(dt / n);
+      }
+      return;
+    }
+    _step(dt);
+  }
+
+  void _step(double dt) {
     // Duraklatma: menü atış sırasında açıldıysa her şey durur (top, oyuncular, efektler).
     // Nişan alırken açılan menüde sahne arkada yaşamaya devam eder.
     if (menuOpen && phase != Phase.aiming) return;
     super.update(dt);
     clock += dt;
+    if (_openMenuAt != null && clock >= _openMenuAt!) {
+      _openMenuAt = null;
+      openMenu();
+    }
     Sound.crowd(crowdEnergy);
     shake = math.max(0, shake - dt * 30);
     _burst = math.max(0, _burst - dt * 0.22);
@@ -519,7 +600,16 @@ class InkickGame extends FlameGame {
       final wait = s.outcome == Outcome.goal ? HypeBanner.duration : 2.2;
       if (_resultTimer > wait) {
         if (s.outcome == Outcome.goal) {
-          _nextKick(newSpot: true);
+          if (dailyMode) {
+            dailyLevel++;
+            if (dailyLevel >= Tower.dailyLevels) {
+              _dailyFinish(true);
+            } else {
+              _nextKick(newSpot: true);
+            }
+          } else {
+            _nextKick(newSpot: true);
+          }
         } else if (!_useAttempt()) {
           _towerOver();
         } else {
@@ -544,6 +634,12 @@ class InkickGame extends FlameGame {
 
   /// Üç deneme de kaçtı: kule biter. Rekor saklanır, kule 1. kattan yeniden başlar.
   void _towerOver() {
+    if (dailyMode) {
+      _dailyFinish(false);
+      return;
+    }
+    overTitle = 'OYUN BİTTİ!';
+    overSub = '${floor}. BÖLÜME ULAŞTIN  ·  REKOR: ${math.max(bestFloor, floor)}. BÖLÜM';
     towerOverFloor = floor;
     towerOverAt = clock;
     if (!testMode && floor > bestFloor) bestFloor = floor;
@@ -562,10 +658,12 @@ class InkickGame extends FlameGame {
       Sound.play('net');
       Sound.play('cheer', volume: 0.6 + 0.4 * math.min(1, crowdEnergy));
       goals++;
+      _wallStreak = _saveStreak = 0;
       if (!testMode) totalGoals++;
       _checkUnlock();
       streak++;
       goalTime = s.time;
+      _goalAchievements(s);
       final report = Scoring.goalReport(sim: s, shot: _lastShot!, streak: streak);
       score += report.total;
       if (!testMode && score > bestScore) bestScore = score;
@@ -582,10 +680,117 @@ class InkickGame extends FlameGame {
     } else {
       streak = 0;
       hype *= 0.6;
+      _hintAfterMiss(s.outcome);
       if (s.outcome == Outcome.post) _burst = 0.45; // "Ooo!" — kıl payı
       if (s.outcome == Outcome.saved) Sound.play('glove', volume: s.caught ? 0.9 : 1);
       if (s.outcome == Outcome.wall) Sound.play('glove', volume: 0.6);
       if (s.outcome == Outcome.miss) Sound.play('ooh', volume: 0.6);
+    }
+  }
+
+  /// Başarıyı açar (yalnızca gerçek oyunda): kısa bir bildirim gösterir ve kaydeder.
+  void _unlock(String id) {
+    if (testMode || tourMode || autoPlay || achievements.contains(id)) return;
+    final a = achievementList.where((e) => e.id == id);
+    if (a.isEmpty) return;
+    achievements.add(id);
+    toast = 'BAŞARI: ${a.first.title}';
+    toastAt = clock;
+    Sound.play('pling', volume: 0.7);
+    saveProgress();
+  }
+
+  /// Gol sonrası başarı ve istatistik denetimi.
+  void _goalAchievements(FlightSim s) {
+    if (testMode || tourMode || autoPlay) return;
+    if (streak > bestStreak) bestStreak = streak;
+    if (s.topCorner) topCorners++;
+    _unlock('ilk_gol');
+    if (s.topCorner) _unlock('doksan');
+    if (s.offThePost) _unlock('direk');
+    if (streak >= 3) _unlock('seri3');
+    if (streak >= 5) _unlock('seri5');
+    if (totalGoals >= 50) _unlock('gol50');
+    if (totalGoals >= 100) _unlock('gol100');
+    if (!dailyMode && bossKick) {
+      final id = bossAchievement[floor];
+      if (id != null) _unlock(id);
+    }
+  }
+
+  /// Bölüme ulaşma başarıları.
+  void _floorAchievements() {
+    if (dailyMode) return;
+    for (final e in const {5: 'bolum5', 10: 'bolum10', 20: 'bolum20', 25: 'bolum25'}.entries) {
+      if (floor >= e.key) _unlock(e.value);
+    }
+  }
+
+  // ---- Günün Trolü
+
+  /// Günün Trolü koşusunu başlatır (menüden).
+  void startDaily() {
+    dailyMode = true;
+    dailyLevel = 0;
+    testMode = false;
+    infiniteTries = false;
+    autoPlay = false;
+    testPranks = null;
+    spot = -1;
+    streak = 0;
+    _nextKick(newSpot: true);
+    closeMenu();
+  }
+
+  /// Koşu bitti: sonuç kaydedilir, kart gösterilir, kısa süre sonra menü açılır.
+  void _dailyFinish(bool completed) {
+    final levels = completed ? Tower.dailyLevels : dailyLevel;
+    final today = Tower.dayKey();
+    if (!testMode && !tourMode) {
+      if (dailyLastDay != today) {
+        final y = DateTime.now().subtract(const Duration(days: 1));
+        dailyStreak = dailyLastDay == Tower.dayKey(y) ? dailyStreak + 1 : 1;
+        dailyLastDay = today;
+        dailyBestToday = 0;
+      }
+      dailyBestDay = today;
+      if (levels > dailyBestToday) dailyBestToday = levels;
+      if (levels > dailyBestEver) dailyBestEver = levels;
+      _unlock('gunluk_ilk');
+      if (completed) _unlock('gunluk_tam');
+      if (dailyStreak >= 3) _unlock('gunluk_seri3');
+      saveProgress();
+    }
+    overTitle = completed ? 'GÜNÜN TROLÜ TAMAM!' : 'GÜNÜN TROLÜ BİTTİ';
+    overSub = '$levels / ${Tower.dailyLevels} BÖLÜM  ·  SERİ: $dailyStreak GÜN';
+    towerOverAt = clock;
+    _openMenuAt = clock + 3.3;
+    dailyMode = false;
+    spot = -1;
+    streak = 0;
+    _runSeed = _rng.nextInt(1 << 20);
+    _nextKick(newSpot: true);
+  }
+
+  /// Akıllı ipucu: üst üste iki kez barajdan ya da kaleciden dönerse kısa bir öneri gösterir.
+  void _hintAfterMiss(Outcome? o) {
+    if (o == Outcome.wall) {
+      _wallStreak++;
+      _saveStreak = 0;
+    } else if (o == Outcome.saved) {
+      _saveStreak++;
+      _wallStreak = 0;
+    } else {
+      _wallStreak = _saveStreak = 0;
+    }
+    if (_wallStreak >= 2) {
+      toast = 'İPUCU: Barajı aşmak için çizgiyi daha yukarı bitir';
+      toastAt = clock;
+      _wallStreak = 0;
+    } else if (_saveStreak >= 2) {
+      toast = 'İPUCU: Köşelere doğru falso vererek kaleciyi şaşırt';
+      toastAt = clock;
+      _saveStreak = 0;
     }
   }
 
@@ -651,6 +856,21 @@ class InkickGame extends FlameGame {
       lizardHintSeen = p.getBool('ipucuKertenkele') ?? false;
       trollHintSeen = p.getBool('ipucuTrol') ?? false;
       bestFloor = p.getInt('enYuksekKat') ?? 1;
+      tutorialSeen = p.getBool('ogreticiBitti') ?? false;
+      totalShots = p.getInt('istSut') ?? 0;
+      bestStreak = p.getInt('istSeri') ?? 0;
+      topCorners = p.getInt('istDoksan') ?? 0;
+      achievements
+        ..clear()
+        ..addAll(p.getStringList('basarilar') ?? const []);
+      dailyStreak = p.getInt('gunSeri') ?? 0;
+      dailyLastDay = p.getInt('gunSon') ?? 0;
+      dailyBestEver = p.getInt('gunEn') ?? 0;
+      dailyBestDay = p.getInt('gunEnGun') ?? 0;
+      dailyBestToday = dailyBestDay == Tower.dayKey() ? (p.getInt('gunBugun') ?? 0) : 0;
+      // Ekran turunda ve test modunda rehber çıkmaz (`?ogretici=1` ile zorlanabilir).
+      tutorialActive = !tutorialSeen && !tourMode && !(kIsWeb && Uri.base.queryParameters['kat'] != null) ||
+          (kIsWeb && Uri.base.queryParameters['ogretici'] == '1');
     } catch (_) {}
     for (var i = 0; i < BallDesign.all.length; i++) {
       if (ballUnlocked(i)) _unlockedSeen = i;
@@ -658,6 +878,7 @@ class InkickGame extends FlameGame {
   }
 
   Future<void> saveProgress() async {
+    if (tourMode) return;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setInt('totalGoals', totalGoals);
@@ -670,17 +891,29 @@ class InkickGame extends FlameGame {
       await p.setBool('ipucuKertenkele', lizardHintSeen);
       await p.setBool('ipucuTrol', trollHintSeen);
       await p.setInt('enYuksekKat', bestFloor);
+      await p.setBool('ogreticiBitti', tutorialSeen);
+      await p.setInt('istSut', totalShots);
+      await p.setInt('istSeri', bestStreak);
+      await p.setInt('istDoksan', topCorners);
+      await p.setStringList('basarilar', achievements.toList());
+      await p.setInt('gunSeri', dailyStreak);
+      await p.setInt('gunSon', dailyLastDay);
+      await p.setInt('gunEn', dailyBestEver);
+      await p.setInt('gunEnGun', dailyBestDay);
+      await p.setInt('gunBugun', dailyBestToday);
     } catch (_) {}
   }
 
   void openMenu() {
     menuOpen = true;
+    Sound.setMusic('muzik_menu', 0.38);
     overlays.remove('pause');
     overlays.add('menu');
   }
 
   void closeMenu() {
     menuOpen = false;
+    Sound.setMusic('muzik_oyun', 0.16);
     overlays.remove('menu');
     overlays.add('pause');
     // Boss girişi menü kapalıyken başlasın (menünün arkasında kaybolmasın).
@@ -1302,6 +1535,97 @@ class Hud extends Component with HasGameReference<InkickGame> {
         ),
       );
 
+  /// İlk açılış rehberi: topun üstünde nabız gibi atan halka, kaleye doğru çizilen ışıklı eğri ve onu
+  /// izleyen parmak. Oyuncu ilk atışını yapana dek döner.
+  void _drawTutorial(Canvas canvas, Vector2 s) {
+    final k = game.size.x / s.x; // HUD ölçeği
+    final since = game.clock - game.tutorialDoneAt;
+    if (since < 2.8) {
+      // Atış yapıldı: kısa tebrik.
+      final a = since < 0.2 ? since / 0.2 : (since > 2.4 ? (2.8 - since) / 0.4 : 1.0);
+      _plate(canvas, s, s.y * 0.30, 'İŞTE BU KADAR!', 'Top çizdiğin yere gider. Eğriyi büküp falso da verebilirsin.', a);
+      return;
+    }
+    if (!game.tutorialActive || game.menuOpen || game.phase != Phase.aiming || game.stroke.isNotEmpty) return;
+    final ball = game.ballScreen / k;
+    final goal = game.camera3d.project(Vec3(game.setup.goalX, 1.3, game.setup.distance)) / k;
+    final t = game.clock;
+
+    // Işıklı eğri: toptan kaleye, hafif bükülmüş.
+    final end = goal + Offset(s.x * 0.06, s.y * 0.06);
+    final path = Path()
+      ..moveTo(ball.dx, ball.dy)
+      ..cubicTo(ball.dx - s.x * 0.18, ball.dy - (ball.dy - end.dy) * 0.35, end.dx - s.x * 0.2, end.dy + (ball.dy - end.dy) * 0.3, end.dx, end.dy);
+    final m = path.computeMetrics().first;
+    final cycle = (t * 0.5) % 1.7; // 0..1,7: çiz, bekle
+    final x = (cycle / 1.2).clamp(0.0, 1.0);
+    final p = x * x * (3 - 2 * x);
+    final part = m.extractPath(0, m.length * p);
+    canvas.drawPath(part, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 12
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0x6650DCFF)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    canvas.drawPath(part, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFFFFFFFF));
+
+    // Topun çevresinde nabız halkası
+    final pulse = 0.5 + 0.5 * math.sin(t * 5);
+    canvas.drawCircle(ball, 24 + 6 * pulse, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..color = Color.fromRGBO(255, 210, 63, 0.55 + 0.4 * pulse));
+
+    // Parmak: eğri boyunca ilerler (daire + dalga).
+    final fingerAt = m.getTangentForOffset(m.length * p)!.position;
+    canvas.drawCircle(fingerAt, 20, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..color = const Color(0x88FFFFFF));
+    canvas.drawCircle(fingerAt, 13, Paint()..color = const Color(0xE6FFFFFF));
+    canvas.drawCircle(fingerAt, 13, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = const Color(0xFF160B1C));
+
+    _plate(canvas, s, s.y * 0.42, 'ÇİZ VE BIRAK', 'Topun üstüne bas, kaleye doğru çiz, parmağını kaldır.', 1);
+  }
+
+  /// Eğik, koyu plaka üzerinde başlık ve açıklama (rehber ve tebrik).
+  void _plate(Canvas canvas, Vector2 s, double cy, String title, String sub, double a) {
+    final w = math.min(s.x - 36, 340.0), h = 84.0;
+    final r = Rect.fromCenter(center: Offset(s.x / 2, cy), width: w, height: h);
+    final path = Path()
+      ..moveTo(r.left + 14, r.top)
+      ..lineTo(r.right, r.top)
+      ..lineTo(r.right - 14, r.bottom)
+      ..lineTo(r.left, r.bottom)
+      ..close();
+    canvas.drawPath(path, Paint()..color = Color.fromRGBO(11, 6, 24, 0.82 * a));
+    canvas.drawPath(path, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeJoin = StrokeJoin.round
+      ..color = Color.fromRGBO(255, 210, 63, a));
+    TextPaint(
+      style: TextStyle(
+        fontFamily: 'Barlow',
+        fontSize: 34,
+        fontWeight: FontWeight.w800,
+        fontStyle: FontStyle.italic,
+        letterSpacing: 1,
+        color: Color.fromRGBO(255, 210, 63, a),
+      ),
+    ).render(canvas, title, Vector2(s.x / 2, r.top + 28), anchor: Anchor.center);
+    TextPaint(
+      style: TextStyle(fontFamily: 'Barlow', fontSize: 15.5, fontWeight: FontWeight.w700, color: Color.fromRGBO(255, 255, 255, a)),
+    ).render(canvas, sub, Vector2(s.x / 2, r.top + 60), anchor: Anchor.center);
+  }
+
   void _pill(Canvas c, Rect r) {
     // Eğik plaka: menüdeki yayın grafiği diliyle aynı.
     final k = math.min(8.0, r.height * 0.3);
@@ -1359,6 +1683,10 @@ class Hud extends Component with HasGameReference<InkickGame> {
             Paint()..color = on ? const Color(0xFFFFD23F) : const Color(0x55FFFFFF));
       }
       var y = r.bottom + 14;
+      if (game.dailyMode) {
+        _tag.render(canvas, 'GÜNÜN TROLÜ', Vector2(r.right - 8, y), anchor: Anchor.centerRight);
+        y += 17;
+      }
       if (game.bossKick) {
         final names = InkickGame.bossNames.values.toList();
         _bossTag.render(canvas, 'BOSS · ${names[((game.floor - 1) ~/ 5) % names.length]}', Vector2(r.right - 8, y),
@@ -1421,6 +1749,8 @@ class Hud extends Component with HasGameReference<InkickGame> {
       }
       _hint.render(canvas, hint, Vector2(r.center.dx, r.center.dy), anchor: Anchor.center);
     }
+
+    _drawTutorial(canvas, s);
 
     // Yeni top açıldı bildirimi.
     final ts = game.clock - game.toastAt;
@@ -1519,15 +1849,16 @@ class Hud extends Component with HasGameReference<InkickGame> {
     final oSince = game.clock - game.towerOverAt;
     if (oSince < 3.2) {
       final a = oSince < 0.2 ? oSince / 0.2 : (oSince > 2.8 ? (3.2 - oSince) / 0.4 : 1.0);
+      final win = game.overTitle.contains('TAMAM');
       final y = s.y * 0.42;
       canvas.drawRect(Rect.fromLTWH(0, y - 56, s.x, 112), Paint()..color = Color.fromRGBO(20, 8, 30, 0.86 * a));
       TextPaint(
         style: TextStyle(fontFamily: 'Barlow', fontSize: 34, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic,
-            color: Color.fromRGBO(255, 80, 80, a), shadows: _shadow),
-      ).render(canvas, 'OYUN BİTTİ!', Vector2(s.x / 2, y - 14), anchor: Anchor.center);
+            color: win ? Color.fromRGBO(255, 210, 63, a) : Color.fromRGBO(255, 80, 80, a), shadows: _shadow),
+      ).render(canvas, game.overTitle, Vector2(s.x / 2, y - 14), anchor: Anchor.center);
       TextPaint(
         style: TextStyle(fontFamily: 'Barlow', fontSize: 16, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 255, 255, a)),
-      ).render(canvas, '${game.towerOverFloor}. BÖLÜME ULAŞTIN  ·  REKOR: ${game.bestFloor}. BÖLÜM',
+      ).render(canvas, game.overSub,
           Vector2(s.x / 2, y + 26), anchor: Anchor.center);
     }
 

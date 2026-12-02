@@ -6,13 +6,15 @@ import '../game/inkick_game.dart';
 import '../game/scene3d.dart';
 import '../game/sound.dart';
 import '../physics/vec3.dart';
+import '../game/achievements.dart';
+import '../physics/tower.dart';
 import 'admin_menu.dart';
 import 'glyphs.dart';
 import 'info_pages.dart';
 import 'menu_art.dart';
 import 'ui_kit.dart';
 
-enum _Page { home, balls, howTo, guide, credits, admin }
+enum _Page { home, balls, howTo, guide, credits, admin, profile }
 
 /// Ana menü: yayın grafiği havasında. Üstte istatistikler, ortada logo, altta büyük OYNA düğmesi
 /// ve renkli karolar. Sahne arkada yaşamaya devam eder.
@@ -37,7 +39,27 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
   }
 
   @override
+  void initState() {
+    super.initState();
+    g.menuPageRequest.addListener(_onPageRequest);
+  }
+
+  /// Ekran turu menü sayfasını değiştirir.
+  void _onPageRequest() {
+    final name = g.menuPageRequest.value;
+    if (name == null) return;
+    final page = _Page.values.where((p) => p.name == name);
+    if (page.isEmpty) return;
+    if (page.first == _Page.home) {
+      _home();
+    } else {
+      _go(page.first);
+    }
+  }
+
+  @override
   void dispose() {
+    g.menuPageRequest.removeListener(_onPageRequest);
     _enter.dispose();
     super.dispose();
   }
@@ -62,6 +84,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
       _Page.guide => GuidePage(game: g, onBack: _home),
       _Page.credits => CreditsPage(onBack: _home),
       _Page.admin => AdminPage(game: g, onBack: _home),
+      _Page.profile => ProfilePage(game: g, onBack: _home),
     };
     return Stack(children: [
       const Positioned.fill(child: MenuBackdrop()),
@@ -107,7 +130,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
 
   Widget _homePage() {
     final inProgress = g.shots > 0;
-    final playSub = inProgress ? 'BÖLÜM ${g.floor} · DEVAM ET' : (g.bestFloor > 1 ? 'REKORUN: BÖLÜM ${g.bestFloor}' : 'HAZIR MISIN?');
+    final playSub = inProgress ? 'BÖLÜM ${g.floor}' : (g.bestFloor > 1 ? 'REKORUN: BÖLÜM ${g.bestFloor}' : 'HAZIR MISIN?');
     return LayoutBuilder(builder: (context, c) {
       final tight = c.maxHeight < 640;
       return Column(
@@ -117,6 +140,25 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
             _stat(Glyph.tower, 'REKOR BÖLÜM', '${g.bestFloor}'),
             _stat(Glyph.ball, 'GOL', '${g.totalGoals}'),
             _stat(Glyph.star, 'SKOR', '${g.bestScore}'),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                Sound.setMuted(!Sound.muted);
+                g.saveProgress();
+                setState(() {});
+              },
+              child: Container(
+                width: 46,
+                height: 46,
+                margin: const EdgeInsets.only(left: 3),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xCC1D1236), Color(0x990F0A22)]),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0x33FFFFFF)),
+                ),
+                child: Center(child: GlyphIcon(Sound.muted ? Glyph.soundOff : Glyph.sound, size: 24, color: Sound.muted ? uiRed : uiGold)),
+              ),
+            ),
           ])),
           const Spacer(flex: 1),
           _in(2, const ModeTag('TROL MODU')),
@@ -137,33 +179,40 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
             animate: true,
             onTap: g.closeMenu,
           )),
-          SizedBox(height: tight ? 14 : 20),
-          _in(4, Row(children: [
-            Expanded(child: MenuTile(label: 'TOPLAR', caption: '${g.ballsOpen}/${BallDesign.all.length} AÇIK', glyph: Glyph.ball, color: uiTeal, onTap: () => _go(_Page.balls), height: tight ? 78 : 92)),
-            const SizedBox(width: 10),
-            Expanded(child: MenuTile(label: 'TROL REHBERİ', caption: 'ŞAKA + BOSS', glyph: Glyph.bolt, color: uiMagenta, onTap: () => _go(_Page.guide), height: tight ? 78 : 92)),
-          ])),
+          SizedBox(height: tight ? 10 : 14),
+          _in(4, MenuTile(
+            label: 'GÜNÜN TROLÜ',
+            caption: g.dailyPlayedToday
+                ? 'BUGÜN ${g.dailyBestToday}/${Tower.dailyLevels} · SERİ ${g.dailyStreakShown} GÜN'
+                : 'HER GÜN YENİ ŞAKALAR · SERİ ${g.dailyStreakShown} GÜN',
+            glyph: Glyph.bolt,
+            color: const Color(0xFFD9541E),
+            height: tight ? 62 : 74,
+            onTap: g.startDaily,
+          )),
           const SizedBox(height: 10),
           _in(5, Row(children: [
-            Expanded(child: MenuTile(label: 'NASIL OYNANIR', caption: '6 KISA ADIM', glyph: Glyph.help, color: uiBlue, onTap: () => _go(_Page.howTo), height: tight ? 78 : 92)),
+            Expanded(child: MenuTile(label: 'TOPLAR', caption: '${g.ballsOpen}/${BallDesign.all.length} AÇIK', glyph: Glyph.ball, color: uiTeal, onTap: () => _go(_Page.balls), height: tight ? 70 : 84)),
             const SizedBox(width: 10),
+            Expanded(child: MenuTile(label: 'TROL REHBERİ', caption: 'ŞAKA + BOSS', glyph: Glyph.book, color: uiMagenta, onTap: () => _go(_Page.guide), height: tight ? 70 : 84)),
+          ])),
+          const SizedBox(height: 10),
+          _in(6, Row(children: [
             Expanded(
               child: MenuTile(
-                label: Sound.muted ? 'SES KAPALI' : 'SES AÇIK',
-                caption: 'DEĞİŞTİR',
-                glyph: Sound.muted ? Glyph.soundOff : Glyph.sound,
+                label: 'PROFİL',
+                caption: '${g.achievements.length}/${achievementList.length} BAŞARI',
+                glyph: Glyph.star,
                 color: uiPurple,
-                height: tight ? 78 : 92,
-                onTap: () {
-                  Sound.setMuted(!Sound.muted);
-                  g.saveProgress();
-                  setState(() {});
-                },
+                onTap: () => _go(_Page.profile),
+                height: tight ? 70 : 84,
               ),
             ),
+            const SizedBox(width: 10),
+            Expanded(child: MenuTile(label: 'NASIL OYNANIR', caption: '6 KISA ADIM', glyph: Glyph.help, color: uiBlue, onTap: () => _go(_Page.howTo), height: tight ? 70 : 84)),
           ])),
           const Spacer(),
-          _in(6, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _in(7, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             _link('EMEĞİ GEÇENLER', () => _go(_Page.credits)),
             Text('·', style: uiText(12, color: uiSoft)),
             _link('TEST MENÜSÜ', () => _go(_Page.admin)),
