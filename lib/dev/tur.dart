@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../game/inkick_game.dart';
+import '../physics/vec3.dart';
 import '../physics/free_kick.dart';
 import 'tur_stub.dart' if (dart.library.html) 'tur_web.dart';
 
@@ -20,7 +21,7 @@ class Tour {
   static String size = '390x844';
 
   /// Görüntü ölçeği (1,5: 390×844 → 585×1266).
-  static const _pixelRatio = 1.5;
+  static double pixel = 1.5;
 
   static Future<void> capture(String name) async {
     // Görüntü alırken oyun zamanı durur; durumun çizilmesi için iki kare beklenir.
@@ -32,7 +33,7 @@ class Tour {
   static Future<void> _capture(String name) async {
     final b = key.currentContext?.findRenderObject();
     if (b is! RenderRepaintBoundary) return;
-    final img = await b.toImage(pixelRatio: _pixelRatio);
+    final img = await b.toImage(pixelRatio: pixel);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     if (data == null) return;
     await postPng(name, size, data.buffer.asUint8List());
@@ -70,8 +71,113 @@ class Tour {
   /// Bölümler: boss'lar, her şakanın tanıtım bölümü ve birkaç sıradan bölüm.
   static const floors = [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 25, 30];
 
+  // ---- Tanıtım videosu: gerçek vuruşlar, her kare kaydedilir (15 kare/sn).
+  static int _vf = 0;
+
+  static Future<void> _vframe(InkickGame g) async {
+    g.tourAdvance(1 / 10);
+    await WidgetsBinding.instance.endOfFrame;
+    await _capture('v_${(_vf++).toString().padLeft(4, '0')}');
+  }
+
+  static Future<void> _hold(InkickGame g, double secs) async {
+    for (var i = 0; i < (secs * 10).round(); i++) {
+      await _vframe(g);
+    }
+  }
+
+  static Future<void> _waitFor(InkickGame g, bool Function() cond, {double max = 12}) async {
+    var t = 0.0;
+    while (!cond() && t < max) {
+      await _vframe(g);
+      t += 1 / 10;
+    }
+  }
+
+  static Offset _bez(Offset a, Offset c, Offset b, double t) {
+    final u = 1 - t;
+    return Offset(
+      u * u * a.dx + 2 * u * t * c.dx + t * t * b.dx,
+      u * u * a.dy + 2 * u * t * c.dy + t * t * b.dy,
+    );
+  }
+
+  /// Çizgiyi topun üstünden kaleye doğru yavaşça çizer (oyuncunun parmağı gibi), sonra vurur.
+  static Future<void> _drawAndShoot(InkickGame g) async {
+    final ballX = g.setup.ballX;
+    final goal = g.camera3d.project(Vec3(ballX >= 0 ? -2.4 : 2.4, 1.9, g.setup.distance));
+    final a = g.ballScreen;
+    final mid = Offset((a.dx + goal.dx) / 2, (a.dy + goal.dy) / 2);
+    final d = goal - a;
+    final len = d.distance;
+    final normal = Offset(-d.dy, d.dx) / len * (len * 0.2);
+    final ctrl = mid + normal;
+    const n = 48;
+    final pts = [for (var i = 0; i <= n; i++) _bez(a, ctrl, goal, i / n)];
+    g.stroke.clear();
+    for (var i = 0; i <= n; i += 3) {
+      for (var j = i; j < i + 3 && j <= n; j++) {
+        g.stroke.add(pts[j]);
+      }
+      await _vframe(g);
+    }
+    await _hold(g, 0.3);
+    g.shoot();
+    await _waitFor(g, () => g.phase == Phase.flying || g.phase == Phase.result, max: 3);
+    await _waitFor(g, () => g.phase == Phase.result, max: 10);
+    await _hold(g, 2.6);
+    await _waitFor(g, () => g.phase == Phase.aiming, max: 10);
+  }
+
+  static Future<void> _video(InkickGame g) async {
+    pixel = 2.0;
+    g.tourMode = true;
+    g.tourFreeze = true;
+    g.tutorialActive = false;
+    await _until(() => g.isLoaded && g.people != null, timeout: 60);
+    await _wait(1.5);
+    g.menuPageRequest.value = 'home';
+    // ignore: avoid_print
+    print('VID menu');
+    await _hold(g, 3.5);
+    g.closeMenu();
+    g.tutorialActive = true;
+    // ignore: avoid_print
+    print('VID kart1');
+    await _hold(g, 2.5);
+    g.tutorialActive = false;
+    // ignore: avoid_print
+    print('VID vurus1');
+    await _waitFor(g, () => g.phase == Phase.aiming, max: 8);
+    await _drawAndShoot(g);
+    // ignore: avoid_print
+    print('VID kart2');
+    g.adminJump(16); // dev top şakası
+    await _hold(g, 4.0);
+    // ignore: avoid_print
+    print('VID vurus2');
+    await _waitFor(g, () => g.phase == Phase.aiming, max: 8);
+    await _drawAndShoot(g);
+    // ignore: avoid_print
+    print('VID boss');
+    g.adminJump(10); // kertenkele adamlar
+    await _hold(g, 5.0);
+    // ignore: avoid_print
+    print('VID son');
+    g.openMenu();
+    g.menuPageRequest.value = 'home';
+    await _hold(g, 3.5);
+    // ignore: avoid_print
+    print('VID bitti $_vf');
+    await postPng('_bitti', size, const []);
+  }
+
   static Future<void> run(InkickGame game) async {
     try {
+      if (Uri.base.queryParameters['video'] == '1') {
+        await _video(game);
+        return;
+      }
       await _run(game);
     } catch (e, st) {
       // ignore: avoid_print

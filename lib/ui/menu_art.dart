@@ -98,7 +98,7 @@ class _InkickLogoState extends State<InkickLogo> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
-    final fs = w * 0.27;
+    final fs = w * 0.235;
     TextStyle base(Paint? fg, Color? col) => TextStyle(
           fontFamily: kFont,
           fontSize: fs,
@@ -124,7 +124,7 @@ class _InkickLogoState extends State<InkickLogo> with SingleTickerProviderStateM
       ).createShader(Rect.fromLTWH(0, 0, w, fs));
     return SizedBox(
       width: w,
-      height: fs * 2.05,
+      height: fs * 2.6,
       child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
         // Işıklı eğri
         Positioned.fill(
