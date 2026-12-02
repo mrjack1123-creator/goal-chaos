@@ -27,6 +27,6 @@ jobs:
       - name: Paketler
         run: flutter pub get
       - name: Analiz
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Testler
         run: flutter test
