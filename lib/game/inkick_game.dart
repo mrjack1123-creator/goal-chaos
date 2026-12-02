@@ -178,6 +178,9 @@ class InkickGame extends FlameGame {
   /// Trol Kulesi (tasarım 4.0): şu anki kat, bu kattaki deneme hakkı, en yüksek kat rekoru.
   int get floor => spot + 1;
   int attemptsLeft = 3;
+
+  /// Bu bölümde atılan gol sayısı (iki top şakasında ikisi gerekir).
+  int levelGoals = 0;
   int bestFloor = 1;
 
   /// Test menüsü: açıkken rekor, skor ve toplar kaydedilmez; denemeler sınırsız yapılabilir;
@@ -303,16 +306,56 @@ class InkickGame extends FlameGame {
   double timeScale = 1;
   double _slowHold = 0;
 
-  /// Dünya çizimlerine yakınlaştırmayı uygular (arayüz hariç).
+  /// Ayna ekran / yatık kamera şakaları: dünya çizimi ekranın ortasından çevrilir (menü açıkken değil).
+  bool get _mirrored => !menuOpen && setup.pranks.contains(Prank.mirrorScreen);
+  double get _tilt => !menuOpen && setup.pranks.contains(Prank.tiltCam) ? 0.105 : 0;
+
+  /// Yatık kamerada köşeler boş kalmasın diye hafif büyütme.
+  static const _tiltScale = 1.22;
+
+  /// Dünya çizimlerine şaka dönüşümünü ve yakınlaştırmayı uygular (arayüz hariç).
   void applyZoom(Canvas c) {
+    if (_mirrored || _tilt != 0) {
+      c.translate(size.x / 2, size.y / 2);
+      if (_mirrored) c.scale(-1, 1);
+      if (_tilt != 0) {
+        c.rotate(_tilt);
+        c.scale(_tiltScale);
+      }
+      c.translate(-size.x / 2, -size.y / 2);
+    }
     if ((zoom - 1).abs() < 1e-3 && (zoomTarget - zoomFocus).distance < 0.5) return;
     c.translate(zoomTarget.dx, zoomTarget.dy);
     c.scale(zoom);
     c.translate(-zoomFocus.dx, -zoomFocus.dy);
   }
 
-  /// Dünyadaki bir ekran noktasının yakınlaştırmadan sonraki yeri.
-  Offset zoomed(Offset p) => zoomTarget + (p - zoomFocus) * zoom;
+  /// Dünya ekran noktasının şaka dönüşümünden sonraki (görünen) yeri.
+  Offset viewed(Offset p) {
+    if (!_mirrored && _tilt == 0) return p;
+    var q = p - Offset(size.x / 2, size.y / 2);
+    if (_tilt != 0) {
+      final k = _tiltScale, c = math.cos(_tilt), sn = math.sin(_tilt);
+      q = Offset((q.dx * c - q.dy * sn) * k, (q.dx * sn + q.dy * c) * k);
+    }
+    if (_mirrored) q = Offset(-q.dx, q.dy);
+    return q + Offset(size.x / 2, size.y / 2);
+  }
+
+  /// Ekrandaki (görünen) bir noktanın dünya ekran karşılığı: dokunuş için.
+  Offset unview(Offset p) {
+    if (!_mirrored && _tilt == 0) return p;
+    var q = p - Offset(size.x / 2, size.y / 2);
+    if (_mirrored) q = Offset(-q.dx, q.dy);
+    if (_tilt != 0) {
+      final k = _tiltScale, c = math.cos(-_tilt), sn = math.sin(-_tilt);
+      q = Offset((q.dx * c - q.dy * sn) / k, (q.dx * sn + q.dy * c) / k);
+    }
+    return q + Offset(size.x / 2, size.y / 2);
+  }
+
+  /// Dünyadaki bir ekran noktasının yakınlaştırmadan ve şaka dönüşümünden sonraki yeri.
+  Offset zoomed(Offset p) => viewed(zoomTarget + (p - zoomFocus) * zoom);
 
   late final Celebration celebration;
   late final HypeBanner banner;
@@ -449,6 +492,7 @@ class InkickGame extends FlameGame {
           : Tower.setupFor(floor, _rng, runSeed: _runSeed, testPranks: testPranks);
       final boss = bossKick;
       attemptsLeft = 3;
+      levelGoals = 0;
       // Ulaşılan en yüksek bölüm hemen saklanır (şaka rehberi buna göre açılır).
       if (!testMode && !dailyMode && floor > bestFloor) {
         bestFloor = floor;
@@ -599,7 +643,10 @@ class InkickGame extends FlameGame {
       _resultTimer += dt;
       final wait = s.outcome == Outcome.goal ? HypeBanner.duration : 2.2;
       if (_resultTimer > wait) {
-        if (s.outcome == Outcome.goal) {
+        if (s.outcome == Outcome.goal && levelGoals < setup.goalsNeeded) {
+          // İki top: ilk gol hak harcamaz; aynı pozisyonda ikinci top atılır.
+          _nextKick(newSpot: false);
+        } else if (s.outcome == Outcome.goal) {
           if (dailyMode) {
             dailyLevel++;
             if (dailyLevel >= Tower.dailyLevels) {
@@ -658,6 +705,7 @@ class InkickGame extends FlameGame {
       Sound.play('net');
       Sound.play('cheer', volume: 0.6 + 0.4 * math.min(1, crowdEnergy));
       goals++;
+      levelGoals++;
       _wallStreak = _saveStreak = 0;
       if (!testMode) totalGoals++;
       _checkUnlock();
@@ -976,7 +1024,7 @@ class PitchView extends PositionComponent
     super.onDragStart(event);
     Sound.unlock(); // tarayıcı sesi ancak ilk dokunuşta açar
     if (game.phase != Phase.aiming || game.menuOpen) return;
-    final p = event.localPosition.toOffset();
+    final p = game.unview(event.localPosition.toOffset());
     final ball = game.ballScreen;
     final r = setup.ballRadius * cam.pixelsPerMeter(setup.ballStart);
     // Çizgi topun üstünden ya da hemen yanından başlamalı.
@@ -990,7 +1038,7 @@ class PitchView extends PositionComponent
   @override
   void onDragUpdate(DragUpdateEvent event) {
     if (!_drawing) return;
-    final p = event.localEndPosition.toOffset();
+    final p = game.unview(event.localEndPosition.toOffset());
     if ((p - game.stroke.last).distance > 4) game.stroke.add(p);
   }
 
@@ -1694,7 +1742,8 @@ class Hud extends Component with HasGameReference<InkickGame> {
         y += 17;
       }
       for (final p in game.setup.pranks) {
-        _tag.render(canvas, p.title, Vector2(r.right - 8, y), anchor: Anchor.centerRight);
+        final label = p == Prank.twoBalls ? 'İKİ TOP · ${game.levelGoals}/2' : p.title;
+        _tag.render(canvas, label, Vector2(r.right - 8, y), anchor: Anchor.centerRight);
         y += 17;
       }
     }
@@ -1830,17 +1879,21 @@ class Hud extends Component with HasGameReference<InkickGame> {
       final pr = game.setup.pranks.toList();
       final y = s.y * 0.5;
       final hgt = 68.0 + pr.length * 58;
-      canvas.drawRect(Rect.fromLTWH(0, y - hgt / 2, s.x, hgt), Paint()..color = Color.fromRGBO(70, 10, 90, 0.82 * a));
+      final panel = Rect.fromLTWH(0, y - hgt / 2, s.x, hgt);
+      canvas.drawRect(panel, Paint()..color = Color.fromRGBO(16, 10, 32, 0.9 * a));
+      for (final yy in [panel.top, panel.bottom - 3]) {
+        canvas.drawRect(Rect.fromLTWH(0, yy, s.x, 3), Paint()..color = Color.fromRGBO(255, 210, 63, a));
+      }
       TextPaint(
-        style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 5, color: Color.fromRGBO(255, 210, 63, a)),
+        style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 4, color: Color.fromRGBO(255, 210, 63, a)),
       ).render(canvas, 'TROL ŞAKASI · BÖLÜM ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
       for (var i = 0; i < pr.length; i++) {
         final cy = y - hgt / 2 + 70 + i * 58;
         TextPaint(
-          style: TextStyle(fontFamily: 'Barlow', fontSize: 28, fontWeight: FontWeight.w900, color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
+          style: TextStyle(fontFamily: 'Barlow', fontSize: 30, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, color: Color.fromRGBO(255, 255, 255, a), shadows: _shadow),
         ).render(canvas, pr[i].title, Vector2(s.x / 2, cy), anchor: Anchor.center);
         TextPaint(
-          style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
+          style: TextStyle(fontFamily: 'Barlow', fontSize: 16, fontWeight: FontWeight.w500, letterSpacing: 0.5, color: Color.fromRGBO(220, 226, 245, a)),
         ).render(canvas, pr[i].hint, Vector2(s.x / 2, cy + 25), anchor: Anchor.center);
       }
     }

@@ -22,6 +22,11 @@ class Tower {
     16: Prank.giantBall,
     17: Prank.miniBall,
     18: Prank.timedShot,
+    19: Prank.wetBall,
+    21: Prank.tiltCam,
+    22: Prank.mirrorScreen,
+    23: Prank.giantWall,
+    24: Prank.twoBalls,
   };
 
   /// Boss katları: 5 zürafa, 10 kertenkeleler, 15 timsah, 20 ayı, 25 trol (sonra başa döner).
@@ -53,16 +58,32 @@ class Tower {
       return setupFor(5 * (1 + day % 5), rng);
     }
     final all = [...Prank.values]..shuffle(math.Random(day * 131 + level));
-    var picked = {all[0], all[1]};
-    if (picked.every(hardPranks.contains)) picked = {picked.first, all.firstWhere((p) => !hardPranks.contains(p))};
-    if (picked.contains(Prank.giantBall) && picked.contains(Prank.miniBall)) picked.remove(Prank.miniBall);
+    final picked = _pick(all, 2);
     return setupFor(_dailyFloors[level], rng, testPranks: picked);
   }
 
   /// Tek başına bile zorlayan şakalar; ikisi aynı katta birleşmez.
-  static const hardPranks = {Prank.twinKeeper, Prank.narrowGoal, Prank.giantBall, Prank.invisibleKeeper};
+  static const hardPranks = {Prank.twinKeeper, Prank.narrowGoal, Prank.giantBall, Prank.invisibleKeeper, Prank.giantWall};
 
-  /// [floor] katının şakaları. 1–2 şakasız; boss katları şakasız (boss yeter);
+  /// Görüntüyü bozan şakalar; ikisi aynı bölümde birleşmez.
+  static const viewPranks = {Prank.mirrorScreen, Prank.tiltCam};
+
+  /// Karışık sıralı listeden [n] şakayı kurallara uyarak seçer: en çok bir zor, en çok bir görüntü şakası,
+  /// dev ve mini top birlikte olmaz, ıslak top ters falsoyla birleşmez.
+  static Set<Prank> _pick(List<Prank> shuffled, int n) {
+    final out = <Prank>{};
+    for (final p in shuffled) {
+      if (out.length >= n) break;
+      if (hardPranks.contains(p) && out.any(hardPranks.contains)) continue;
+      if (viewPranks.contains(p) && out.any(viewPranks.contains)) continue;
+      if ((p == Prank.giantBall && out.contains(Prank.miniBall)) || (p == Prank.miniBall && out.contains(Prank.giantBall))) continue;
+      if ((p == Prank.wetBall && out.contains(Prank.reverseSpin)) || (p == Prank.reverseSpin && out.contains(Prank.wetBall))) continue;
+      out.add(p);
+    }
+    return out;
+  }
+
+  /// [floor] bölümünün şakaları. 1–2 şakasız; boss katları şakasız (boss yeter);
   /// tanıtım katlarında her şaka bir kez tek başına gelir; sonra ikişer şaka rastgele birleşir.
   static Set<Prank> pranksFor(int floor, [int runSeed = 1]) {
     if (floor <= 2 || isBoss(floor)) return const {};
@@ -70,15 +91,8 @@ class Tower {
     if (first != null) return {first};
     final r = math.Random(floor * 7919 + runSeed);
     final all = [...Prank.values]..shuffle(r);
-    var picked = floor < 11 ? {all.first} : {all[0], all[1]};
-    // Zor şakalardan ikisi aynı katta birleşmesin (kaçınılmaz bir kat olur).
-    if (picked.length == 2 && picked.every(hardPranks.contains)) {
-      final easy = all.firstWhere((p) => !hardPranks.contains(p));
-      picked = {picked.first, easy};
-    }
-    // Dev ve mini top aynı anda olmaz.
-    if (picked.contains(Prank.giantBall) && picked.contains(Prank.miniBall)) picked.remove(Prank.miniBall);
-    return picked;
+    // 1–10: tek şaka; 11–35: iki; 36 ve sonrası (ikinci tur): üç şaka.
+    return _pick(all, floor < 11 ? 1 : (floor < 36 ? 2 : 3));
   }
 
   /// [floor] katının pozisyonunu kurar (top yeri, mesafe, baraj, boss).

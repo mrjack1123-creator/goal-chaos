@@ -130,7 +130,7 @@ class FreeKickSetup {
     final side = ballX <= 0 ? -1.0 : 1.0;
     final nearPost = side * halfWidthFor(pranks);
     final lineAtWall = ballX + (nearPost - ballX) * wallDistance / distance;
-    final spacing = lizards ? lizardSpacing : wallPlayerWidth;
+    final spacing = spacingFor(lizards, pranks);
     final wallX = lineAtWall - side * (wallCount * spacing / 2 - 0.25);
     return FreeKickSetup(
       ballX: ballX,
@@ -164,7 +164,18 @@ class FreeKickSetup {
 
   /// Barajdaki oyuncuların aralığı: kertenkele adamlar geniştir (iç içe girmesinler).
   static const double lizardSpacing = 0.95;
-  double get wallSpacing => lizardWall ? lizardSpacing : wallPlayerWidth;
+
+  /// Dev baraj şakasında oyuncuların boy ölçeği ve aralığı.
+  static const double giantWallScale = 1.35, giantSpacing = 0.7;
+
+  /// Barajdaki sıradan oyuncuların boy ölçeği (dev baraj şakasında büyür).
+  double get wallScale => pranks.contains(Prank.giantWall) && !lizardWall ? giantWallScale : 1.0;
+  static double spacingFor(bool lizards, Set<Prank> p) =>
+      lizards ? lizardSpacing : (p.contains(Prank.giantWall) ? giantSpacing : wallPlayerWidth);
+  double get wallSpacing => spacingFor(lizardWall, pranks);
+
+  /// Bir oyunun kaç gol istediği (iki top şakasında 2).
+  int get goalsNeeded => pranks.contains(Prank.twoBalls) ? 2 : 1;
 
   double get wallHalfWidth => wallCount * wallSpacing / 2;
 
@@ -217,7 +228,22 @@ enum Prank {
   miniBall('MİNİ TOP', 'Top minicik oldu!'),
 
   /// Atış için süre var (oyun tarafında).
-  timedShot('SAATLİ ATIŞ', 'Süre dolmadan at!');
+  timedShot('SAATLİ ATIŞ', 'Süre dolmadan at!'),
+
+  /// Ekran sağdan sola ayna gibi döner (görüntü ve dokunuş oyun tarafında).
+  mirrorScreen('AYNA EKRAN', 'Ekran ayna gibi ters döndü!'),
+
+  /// Top ıslak: falso tutmaz, top biraz yavaş uçar (vuruş hesaplanırken, oyun tarafında).
+  wetBall('ISLAK TOP', 'Top ıslak: falso tutmuyor!'),
+
+  /// Kamera yan yatar (görüntü ve dokunuş oyun tarafında).
+  tiltCam('YATIK KAMERA', 'Kamera yan yattı!'),
+
+  /// Barajdakiler dev gibi uzun: üstünden aşmak neredeyse imkânsız.
+  giantWall('DEV BARAJ', 'Baraj devleşti, altı yok üstü yok!'),
+
+  /// Bölümü geçmek için iki gol gerekir (oyun tarafında).
+  twoBalls('İKİ TOP', 'Bu bölümde iki gol lazım!');
 
   const Prank(this.title, this.hint);
   final String title, hint;
@@ -500,7 +526,7 @@ class FlightSim {
         final sad = sadStyles[i % 5];
         bones = buildHuman(HumanPose(
           pelvis: Vec3(x + (p == WallPose.idle ? (0.015 + 0.01 * (i % 3)) * math.sin(time * (0.7 + 0.15 * i) + phase) : 0),
-              0.96 + breath + lift - (p == WallPose.despair && sad == ArmStyle.knees ? 0.12 : 0),
+              (0.96 + breath - (p == WallPose.despair && sad == ArmStyle.knees ? 0.12 : 0)) * setup.wallScale + lift,
               FreeKickSetup.wallDistance),
           crouch: switch (p) {
             WallPose.flinch => 0.22 + 0.08 * (i % 2),
@@ -529,7 +555,7 @@ class FlightSim {
           },
           eyes: p == WallPose.flinch ? 0.55 : (p == WallPose.cheer ? 1.15 : 1),
         ),
-            height: setup.lizardWall ? FreeKickSetup.lizardHeight : FreeKickSetup.wallPlayerHeight(i),
+            height: setup.lizardWall ? FreeKickSetup.lizardHeight : FreeKickSetup.wallPlayerHeight(i) * setup.wallScale,
             shape: setup.lizardWall ? BodyShape.lizard : BodyShape.human);
       }
       wall[i].setPose(bones, h);

@@ -88,6 +88,13 @@ Oyunun tek ana modu. Oyun bütünüyle "trollük" üzerine kurulu: her kat seni 
 | Dev top | Top 1,5 kat büyük (çarpışma da) |
 | Mini top | Top 0,8 boyda |
 | Saatli atış | Atış için 8 saniye var; süre dolunca atış hakkı yanar |
+| Islak top (19) | Falso yüzde 25'e düşer, top yüzde 10 yavaş uçar |
+| Yatık kamera (21) | Dünya görüntüsü 6° yatar (köşeler dolsun diye 1,22 kat büyür); dokunuş ters çevrilir |
+| Ayna ekran (22) | Dünya görüntüsü sağdan sola çevrilir; dokunuş ters çevrilir (arayüz yazıları düz kalır) |
+| Dev baraj (23) | Barajdakiler 1,35 kat uzun, 0,7 m aralıklı; üstten aşırtma neredeyse imkânsız |
+| İki top (24) | Bölümü geçmek için iki gol gerekir; ilk gol hak harcamaz, sonra aynı pozisyonda ikinci top atılır |
+
+**Şaka seçimi kuralları:** 1–10. bölümler tek, 11–35 iki, **36 ve sonrası (ikinci tur) üç şaka**. Bir bölümde en çok bir "zor" şaka (ikiz kaleci, daralan kale, dev top, görünmez kaleci, dev baraj) ve en çok bir görüntü şakası (ayna / yatık) bulunur; dev + mini top ve ıslak top + ters falso birleşmez.
 
 **Sonra eklenebilecekler:** (yeni fikirler buraya)
 

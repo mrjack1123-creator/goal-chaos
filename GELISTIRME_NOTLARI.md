@@ -251,3 +251,14 @@ Bütün hazır modeller CC0 (Quaternius). Ayrıntılar `LISANSLAR.md`'de. Yeni h
 - **Müzik (2026-12-02):** `tools/synth/muzik.dart` iki döngü üretir: `assets/audio/muzik_menu.wav` (108 BPM, pedal + arpej) ve `muzik_oyun.wav` (124 BPM, sade, kalabalığın altında). La minör, Am–F–C–G. Çalma `Sound.setMusic` (menü açılınca menü müziği, oyunda oyun müziği, sessiz modda kapalı); tarayıcı ilk dokunuşta izin verir (`Sound.unlock`). Müzik kulakla doğrulanmadı.
 - **İlk açılış rehberi:** `InkickGame.tutorialActive` (ilk açılışta, kayıt `ogreticiBitti`): topun üstünde nabız halkası, kaleye doğru çizilen ışıklı eğri ve parmak, "ÇİZ VE BIRAK" plakası; ilk atışta "İŞTE BU KADAR!". `?ogretici=1` ile zorlanır. Akıllı ipucu: üst üste iki kez baraj ya da kaleciden dönerse kısa öneri (`_hintAfterMiss`).
 - **Günün Trolü, başarılar, profil:** `Tower.dailySetup(gün, bölüm)` her gün herkese aynı 6 bölüm (5 şakalı + boss; internetsiz). Menüde "GÜNÜN TROLÜ" karosu, seri `dailyStreak`. 19 başarı (`lib/game/achievements.dart`), açılınca bildirim; PROFİL sayfası istatistik ve başarıları gösterir. Test modunda, turda ve bot oynarken başarı/istatistik kaydedilmez.
+
+## Yeni şakalar ve ikinci tur (aşama 6)
+
+- **Eklenen 5 şaka:** ıslak top (19), yatık kamera (21), ayna ekran (22), dev baraj (23), iki top (24). Her biri tanıtım bölümünde tek başına gelir (`Tower.prankIntro`); 26. bölümden sonra karışır, 36+ üç şaka getirir (`Tower._pick`: en çok bir zor, en çok bir görüntü şakası, dev+mini ve ıslak+ters birleşmez).
+- **Görüntü şakaları (ayna, yatık):** `InkickGame.applyZoom` dünya çizimine dönüşümü ekler (arayüz hariç). Dokunuş `unview()` ile ters çevrilir, kıvılcımlar `zoomed()` içinde `_viewed()` ile döner. Menü açıkken uygulanmaz.
+- **Islak top:** `ShotFitter.aimAt` içinde falso 0,25, hız 0,9 ile çarpılır (bot da aynı yolu kullanır).
+- **Dev baraj:** `FreeKickSetup.wallScale` / `wallSpacing`; kemikler `buildHuman(height * ölçek)` ve kalça yüksekliği ölçekle kurulur, çarpışma kemiklerden gelir.
+- **İki top:** `FreeKickSetup.goalsNeeded`; oyunda `levelGoals`. İlk gol hak harcamaz. HUD etiketi "İKİ TOP · 1/2".
+- **Denge botu (orta düzey, atış başına gol):** bölüm 19 %42, 21 %37, 22 %41, 23 %30, 24 %40; bot ayna/yatık dokunuşu ve iki golü modellemez, bu yüzden o satırlar iyimserdir. Elle denenmeli.
+- Ekran turu: `?tur=1&boy=390x844&yeni=1` yalnızca yeni şakaları gezer (`p_<şaka>_*` görüntüleri).
+- Şaka kartı yeni dile geçirildi (koyu panel, altın çizgiler, italik ad).

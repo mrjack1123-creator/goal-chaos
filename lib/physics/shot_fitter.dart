@@ -97,6 +97,11 @@ class ShotFitter {
   /// Rakip atışları için de kullanılır.
   static Shot aimAt(FreeKickSetup setup, Vec3 target,
       {double speed = 26, double spin = 0}) {
+    // Islak top şakası: falso neredeyse yok, top biraz yavaş.
+    if (setup.pranks.contains(Prank.wetBall)) {
+      spin *= 0.25;
+      speed *= 0.9;
+    }
     final from = setup.ballStart;
 
     Shot toward(double ax, double ay) {

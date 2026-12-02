@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../game/inkick_game.dart';
+import '../physics/free_kick.dart';
 import 'tur_stub.dart' if (dart.library.html) 'tur_web.dart';
 
 /// Ekran turu (yalnızca geliştirme): `?tur=1&boy=390x844` adresiyle açılınca oyun kendi kendine
@@ -78,6 +79,33 @@ class Tour {
     }
   }
 
+  /// Yeni şakalar: her biri için kart, nişan, vuruş, uçuş ve sonuç görüntüsü.
+  static Future<void> _newPranks(InkickGame game) async {
+    game.menuPageRequest.value = 'home';
+    game.autoPlay = true;
+    game.infiniteTries = true;
+    for (final p in [Prank.mirrorScreen, Prank.tiltCam, Prank.wetBall, Prank.giantWall, Prank.twoBalls]) {
+      game.adminJump(8, pranks: {p});
+      final id = 'p_${p.name}';
+      await _gw(game, 0.7);
+      await capture('${id}_1_kart');
+      await _step(game, () => game.clock - game.floorIntroAt > 3.9 || game.phase != Phase.aiming);
+      if (game.phase == Phase.aiming) await capture('${id}_2_nisan');
+      await _step(game, () => game.phase == Phase.runUp);
+      await _gw(game, 0.35);
+      await capture('${id}_3_vurus');
+      await _step(game, () => game.phase == Phase.flying || game.phase == Phase.result);
+      if (game.phase == Phase.flying) {
+        await _gw(game, 0.4);
+        await capture('${id}_4_ucus');
+      }
+      if (await _step(game, () => game.phase == Phase.result)) {
+        await _gw(game, 0.5);
+        await capture('${id}_5_sonuc');
+      }
+    }
+  }
+
   static Future<void> _run(InkickGame game) async {
     Tour.game = game;
     game.tourMode = true;
@@ -86,6 +114,13 @@ class Tour {
     // Oyunun yüklenmesini bekle.
     await _until(() => game.isLoaded && game.people != null, timeout: 60);
     await _wait(1.5);
+
+    // Yalnızca yeni şakalar: ?yeni=1
+    if (Uri.base.queryParameters['yeni'] == '1') {
+      await _newPranks(game);
+      await postPng('_bitti', size, const []);
+      return;
+    }
 
     // 1) Menü sayfaları
     for (final page in ['home', 'balls', 'howTo', 'guide', 'credits', 'admin', 'profile']) {

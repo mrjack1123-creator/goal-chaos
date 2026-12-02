@@ -24,7 +24,7 @@ class AutoPlayer {
     }
     if (at == null) return true;
     for (var i = 0; i < st.wallCount; i++) {
-      var h = st.lizardWall ? 2.35 : FreeKickSetup.wallPlayerHeight(i);
+      var h = st.lizardWall ? 2.35 : FreeKickSetup.wallPlayerHeight(i) * st.wallScale;
       if (st.hasGiraffe && i == st.giraffeIndex) h = FreeKickSetup.giraffeHeight;
       if ((at.x - st.wallPlayerX(i)).abs() < st.wallSpacing / 2 + BallPhysics.radius &&
           at.y < h + 0.15) {
