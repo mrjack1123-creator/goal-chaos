@@ -1,4 +1,4 @@
-package com.ojfamilia.inkick
+package com.nextwavesoccer.goalchaos
 
 import io.flutter.embedding.android.FlutterActivity
 

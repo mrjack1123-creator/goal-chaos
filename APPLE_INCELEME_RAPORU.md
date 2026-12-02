@@ -30,7 +30,7 @@ Bu rapor yalnızca tarama sonucudur; mağaza gönderimi, sürüm açma ve incele
 ## Açık riskler ve senin yapacakların (kodla çözülemez)
 
 1. **Uygulama adı benzersizliği:** "Goal Chaos" adı App Store Connect'te alınmış olabilir; hızlı aramada birebir bulunmadı ama kesin sonuç yalnızca App Store Connect'te çıkar. Alınmışsa mağaza adı "Goal Chaos: Free Kick Game" gibi uzatılabilir (ekrandaki ad aynı kalır).
-2. **Paket kimliği** `com.ojfamilia.inkick` olarak duruyor (kullanıcıya görünmez). App Store Connect'te bu kimlikle kayıt açıldıysa değiştirmek yeni kayıt demektir; bilerek dokunulmadı.
+2. **Paket kimliği** `com.nextwavesoccer.goalchaos` olarak duruyor (kullanıcıya görünmez). App Store Connect'te bu kimlikle kayıt açıldıysa değiştirmek yeni kayıt demektir; bilerek dokunulmadı.
 3. **Gizlilik politikası adresi (URL)** ve **destek adresi** zorunlu (veri toplamasa bile). Henüz yok.
 4. **Mağaza ekran görüntüleri**, açıklama, anahtar sözcükler, yaş derecesi anketi ve "Uygulama Gizliliği" formu (veri toplanmıyor) doldurulacak.
 5. **Xcode sürümü:** Mağazaya yükleme için güncel Xcode/iOS SDK şartı var. Depoda iOS derleme iş akışı henüz yok (yalnızca Linux CI); kurulduğunda güncel Xcode'lu macOS koşucusu seçilmeli.
