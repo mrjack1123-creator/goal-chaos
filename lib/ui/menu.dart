@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../game/inkick_game.dart';
@@ -214,8 +215,11 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
           const Spacer(),
           _in(7, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             _link('CREDITS', () => _go(_Page.credits)),
-            Text('·', style: uiText(12, color: uiSoft)),
-            _link('LEVEL SELECT', () => _go(_Page.admin)),
+            // Seviye seçimi yalnızca geliştirme ve web sürümünde: mağaza sürümünde belgelenmemiş gizli menü olmasın.
+            if (kDebugMode || kIsWeb) ...[
+              Text('·', style: uiText(12, color: uiSoft)),
+              _link('LEVEL SELECT', () => _go(_Page.admin)),
+            ],
           ])),
           Text('v1.0.0', style: uiText(11, color: const Color(0xAAB9C2D8), spacing: 1, shadow: false)),
           const SizedBox(height: 10),
