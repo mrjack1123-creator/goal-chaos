@@ -154,7 +154,7 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
       final appear = ((_t - 0.25 - r.items.length * 0.14) / 0.15).clamp(0.0, 1.0);
       if (appear > 0) {
         _text(17, accent, weight: FontWeight.w800)
-            .render(canvas, 'SERİ', Vector2(x0, y), anchor: Anchor.centerLeft);
+            .render(canvas, 'STREAK', Vector2(x0, y), anchor: Anchor.centerLeft);
         _text(17, accent, weight: FontWeight.w900)
             .render(canvas, '×${_fmt(r.multiplier)}', Vector2(x1, y), anchor: Anchor.centerRight);
       }
@@ -165,7 +165,7 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
     final countT = ((_t - 0.3 - lines * 0.14) / 0.4).clamp(0.0, 1.0);
     final shown = (r.total * _ease(countT)).round();
     _text(15, const Color(0xFFB9C2D8), weight: FontWeight.w700, spacing: 1.5)
-        .render(canvas, 'TOPLAM', Vector2(x0, y + 4), anchor: Anchor.centerLeft);
+        .render(canvas, 'TOTAL', Vector2(x0, y + 4), anchor: Anchor.centerLeft);
     _text(27, const Color(0xFFFFFFFF), weight: FontWeight.w900)
         .render(canvas, '+$shown', Vector2(x1, y + 4), anchor: Anchor.centerRight);
 
@@ -176,7 +176,7 @@ class HypeBanner extends Component with HasGameReference<InkickGame> {
     final value = _hypeFrom + (_hypeTo - _hypeFrom) * fillT;
     final full = value >= 0.999;
     _text(13, const Color(0xFFB9C2D8), weight: FontWeight.w800, spacing: 1.5).render(
-        canvas, full ? 'TRİBÜNLER COŞTU!' : 'TRİBÜN COŞKUSU', Vector2(barL, barY - 12),
+        canvas, full ? 'THE CROWD GOES WILD!' : 'CROWD HYPE', Vector2(barL, barY - 12),
         anchor: Anchor.centerLeft);
     final track = RRect.fromLTRBR(barL, barY - 4, barR, barY + 6, const Radius.circular(5));
     canvas.drawRRect(track, Paint()..color = const Color(0x55FFFFFF));

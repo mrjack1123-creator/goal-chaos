@@ -13,18 +13,18 @@ class HowToPage extends StatelessWidget {
   const HowToPage({super.key, required this.onBack});
 
   static const _steps = [
-    ('1', 'ÇİZ', 'Parmağını topun üstüne koy, kaleye doğru bir eğri çiz, bırak. Top çizginin bittiği yere gider.'),
-    ('2', 'FALSO VER', 'Eğriyi ne kadar bükersen top havada o kadar kıvrılır. Barajın yanından dolandır!'),
-    ('3', 'YÜKSELT', 'Çizgi ekranda ne kadar yükseğe çıkarsa top o kadar havalanır. Barajı aşmak için yukarı çiz.'),
-    ('4', 'İLERLE', 'Her gol seni bir sonraki bölüme taşır. Her bölümde 3 hakkın var; üçü de kaçarsa oyun biter ve baştan başlarsın.'),
-    ('5', 'ŞAKALARA HAZIR OL', 'Her bölümün başında bir kart o bölümün şakasını önceden söyler. Beş bölümde bir boss çıkar!'),
-    ('6', 'ADRENALİN', 'Güzel gollerle adrenalin dolar. Dolunca bir sonraki atışın çok daha sert olur.'),
+    ('1', 'DRAW', 'Put your finger on the ball, draw a curve toward the goal, then let go. The ball goes where your line ends.'),
+    ('2', 'ADD CURVE', 'The more you bend the line, the more the ball curves in the air. Bend it around the wall!'),
+    ('3', 'RAISE IT', 'The higher your line ends on screen, the higher the ball flies. Draw upward to clear the wall.'),
+    ('4', 'ADVANCE', 'Every goal takes you to the next level. You get 3 tries per level; miss all three and the game is over.'),
+    ('5', 'EXPECT CHAOS', 'A card at the start of each level announces its twist. A boss appears every five levels!'),
+    ('6', 'ADRENALINE', 'Great goals fill the adrenaline bar. When it is full, your next shot is much harder.'),
   ];
 
   @override
   Widget build(BuildContext context) {
     return UiPage(
-      title: 'NASIL OYNANIR',
+      title: 'HOW TO PLAY',
       onBack: onBack,
       child: Column(children: [
         for (final s in _steps)
@@ -59,11 +59,11 @@ class GuidePage extends StatelessWidget {
   const GuidePage({super.key, required this.game, required this.onBack});
 
   static const _bossHints = {
-    5: 'Barajda tek başına durur; uzun boynu topu üstten keser.',
-    10: 'Çok yükseğe zıplar; zıplayınca altları açılır.',
-    15: 'Yerde yatar, alçak topları keser. Doksanlar açıktır.',
-    20: 'Dev kaleci: ağır ama kolları çok uzun.',
-    25: 'Son sınav: üst direğe yetişir ama yere eğilemez. Barajı kertenkelelerden.',
+    5: 'Stands alone in the wall; its long neck blocks shots over the top.',
+    10: 'They jump very high; when they jump, the gap beneath opens.',
+    15: 'Lies on the ground and stops low shots. The top corners are open.',
+    20: 'A giant keeper: slow, but with very long arms.',
+    25: 'Final test: reaches the crossbar but cannot dive low. Defended by a wall of lizard men.',
   };
 
   @override
@@ -84,7 +84,7 @@ class GuidePage extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(open ? title : '???', style: uiText(15, color: open ? const Color(0xFFFFFFFF) : uiSoft, spacing: 0.8)),
               const SizedBox(height: 2),
-              Text(open ? hint : '$floor. bölümde açılır',
+              Text(open ? hint : 'Unlocks at level $floor',
                   style: uiText(12, w: FontWeight.w600, color: open ? const Color(0xFFE6EAF5) : uiRed).copyWith(shadows: const [])),
             ]),
           ),
@@ -93,15 +93,15 @@ class GuidePage extends StatelessWidget {
     }
 
     return UiPage(
-      title: 'TROL REHBERİ',
-      subtitle: 'Bölümleri geçtikçe şakalar ve boss\'lar açılır.\nEn yüksek bölümün: $best',
+      title: 'CHAOS GUIDE',
+      subtitle: 'Twists and bosses unlock as you clear levels.\nYour best level: $best',
       onBack: onBack,
       child: Column(children: [
-        Align(alignment: Alignment.centerLeft, child: Text('BOSS\'LAR', style: uiText(13, color: uiGold, spacing: 3))),
+        Align(alignment: Alignment.centerLeft, child: Text('BOSSES', style: uiText(13, color: uiGold, spacing: 3))),
         const SizedBox(height: 6),
         for (final e in InkickGame.bossNames.entries) row(e.key, e.value, _bossHints[e.key]!, border: uiGold),
         const SizedBox(height: 6),
-        Align(alignment: Alignment.centerLeft, child: Text('ŞAKALAR', style: uiText(13, color: uiGold, spacing: 3))),
+        Align(alignment: Alignment.centerLeft, child: Text('TWISTS', style: uiText(13, color: uiGold, spacing: 3))),
         const SizedBox(height: 6),
         for (final e in InkickGame.prankIntro.entries) row(e.key, e.value.title, e.value.hint),
       ]),
@@ -123,9 +123,9 @@ class _CreditsPageState extends State<CreditsPage> {
   late final Future<List<String>> _lines = _load();
 
   static Future<List<String>> _load() async {
-    final raw = await rootBundle.loadString('EMEGI_GECENLER.md');
+    final raw = await rootBundle.loadString('CREDITS.md');
     final all = raw.split('\n');
-    final start = all.indexWhere((l) => l.startsWith('## Ekrana girecek metin'));
+    final start = all.indexWhere((l) => l.startsWith('## Credits text'));
     if (start < 0) return all;
     final out = <String>[];
     for (var i = start + 1; i < all.length; i++) {
@@ -138,12 +138,12 @@ class _CreditsPageState extends State<CreditsPage> {
   @override
   Widget build(BuildContext context) {
     return UiPage(
-      title: 'EMEĞİ GEÇENLER',
+      title: 'CREDITS',
       onBack: widget.onBack,
       child: FutureBuilder<List<String>>(
         future: _lines,
         builder: (context, snap) {
-          if (!snap.hasData) return Text('Yükleniyor…', style: uiText(14, color: uiSoft));
+          if (!snap.hasData) return Text('Loading…', style: uiText(14, color: uiSoft));
           // Önce satırları öğelere topla: kısa satırlara bölünmüş paragraf ve madde devam satırları birleşir.
           final items = <(String, String)>[]; // (tür: h/b/p, metin)
           var cont = false;
@@ -220,19 +220,19 @@ class ProfilePage extends StatelessWidget {
     final g = game;
     final hit = g.totalShots == 0 ? 0 : (g.totalGoals * 100 / g.totalShots).round();
     return UiPage(
-      title: 'PROFİL',
-      subtitle: '${g.achievements.length} / ${achievementList.length} başarı açıldı',
+      title: 'PROFILE',
+      subtitle: '${g.achievements.length} / ${achievementList.length} achievements unlocked',
       onBack: onBack,
       child: Column(children: [
-        Row(children: [_stat('TOPLAM GOL', '${g.totalGoals}'), _stat('ATIŞ', '${g.totalShots}'), _stat('İSABET', '%$hit')]),
-        Row(children: [_stat('EN İYİ SERİ', '${g.bestStreak}'), _stat('DOKSAN', '${g.topCorners}'), _stat('REKOR BÖLÜM', '${g.bestFloor}')]),
+        Row(children: [_stat('TOTAL GOALS', '${g.totalGoals}'), _stat('SHOTS', '${g.totalShots}'), _stat('ACCURACY', '%$hit')]),
+        Row(children: [_stat('BEST STREAK', '${g.bestStreak}'), _stat('TOP CORNERS', '${g.topCorners}'), _stat('BEST LEVEL', '${g.bestFloor}')]),
         Row(children: [
-          _stat('EN İYİ SKOR', '${g.bestScore}'),
-          _stat('GÜN SERİSİ', '${g.dailyStreakShown}'),
-          _stat('GÜNLÜK REKOR', '${g.dailyBestEver}/${Tower.dailyLevels}'),
+          _stat('BEST SCORE', '${g.bestScore}'),
+          _stat('DAY STREAK', '${g.dailyStreakShown}'),
+          _stat('DAILY BEST', '${g.dailyBestEver}/${Tower.dailyLevels}'),
         ]),
         const SizedBox(height: 12),
-        Align(alignment: Alignment.centerLeft, child: Text('BAŞARILAR', style: uiText(13, color: uiGold, spacing: 3))),
+        Align(alignment: Alignment.centerLeft, child: Text('ACHIEVEMENTS', style: uiText(13, color: uiGold, spacing: 3))),
         const SizedBox(height: 6),
         for (final a in achievementList)
           Builder(builder: (context) {

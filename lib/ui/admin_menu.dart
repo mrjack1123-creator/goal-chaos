@@ -1,10 +1,11 @@
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../game/inkick_game.dart';
 import '../physics/free_kick.dart' show Prank;
 import 'ui_kit.dart';
 
-/// TEST MENÜSÜ: geliştirici ve mağaza incelemecisi için. Her kata, her boss'a ve her şakaya
+/// LEVEL SELECT: geliştirici ve mağaza incelemecisi için. Her kata, her boss'a ve her şakaya
 /// hemen gidilir. Test modunda rekor, skor ve toplar kaydedilmez.
 class AdminPage extends StatefulWidget {
   final InkickGame game;
@@ -30,11 +31,11 @@ class _AdminPageState extends State<AdminPage> {
   Widget build(BuildContext context) {
     final bossFloors = InkickGame.bossNames.keys.toSet();
     return UiPage(
-      title: 'TEST MENÜSÜ',
-      subtitle: 'Hızlı test için. Test modunda rekor, skor ve toplar kaydedilmez.',
+      title: 'LEVEL SELECT',
+      subtitle: 'Jump to any level or twist. Progress, score and balls are not saved in this mode.',
       onBack: widget.onBack,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _label('BÖLÜME GİT'),
+        _label('GO TO LEVEL'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (var f = 1; f <= 25; f++)
             UiChip(
@@ -47,12 +48,12 @@ class _AdminPageState extends State<AdminPage> {
           for (final f in const [30, 40, 50])
             UiChip(label: '$f', width: 50, onTap: () => g.adminJump(f), selected: g.testMode && g.floor == f),
         ]),
-        _label('BOSS\'A GİT'),
+        _label('GO TO BOSS'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in InkickGame.bossNames.entries)
             UiChip(label: '${e.key} · ${e.value}', color: const Color(0xFF8E2A5B), onTap: () => g.adminJump(e.key)),
         ]),
-        _label('ŞAKA SEÇ (birden çok seçilebilir)'),
+        _label('PICK TWISTS (multiple allowed)'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final p in Prank.values)
             UiChip(
@@ -63,31 +64,34 @@ class _AdminPageState extends State<AdminPage> {
         ]),
         const SizedBox(height: 12),
         UiButton(
-          label: _sel.isEmpty ? 'ŞAKASIZ BAŞLA (BÖLÜM 3)' : 'SEÇİLİ ${_sel.length} ŞAKAYLA BAŞLA',
+          label: _sel.isEmpty ? 'START WITHOUT TWISTS (LEVEL 3)' : 'START WITH ${_sel.length} TWISTS',
           color: uiTeal,
           small: true,
           onTap: () => g.adminJump(3, pranks: {..._sel}),
         ),
-        _label('SEÇENEKLER'),
+        _label('OPTIONS'),
+        // Bot yalnızca geliştirme sürümlerinde: mağazadaki sürümde hata ayıklama aracı görünmez.
+        if (kDebugMode || kIsWeb) ...[
+          UiButton(
+            label: g.autoPlay ? 'BOT PLAYS: ON (watch)' : 'BOT PLAYS (watch): OFF',
+            color: g.autoPlay ? uiTeal : uiPurple,
+            small: true,
+            onTap: () => setState(() {
+              g.autoPlay = !g.autoPlay;
+              if (g.autoPlay) g.testMode = true;
+            }),
+          ),
+          const SizedBox(height: 10),
+        ],
         UiButton(
-          label: g.autoPlay ? 'BOT OYNUYOR: AÇIK (izle)' : 'BOT OYNASIN (izle): KAPALI',
-          color: g.autoPlay ? uiTeal : uiPurple,
-          small: true,
-          onTap: () => setState(() {
-            g.autoPlay = !g.autoPlay;
-            if (g.autoPlay) g.testMode = true;
-          }),
-        ),
-        const SizedBox(height: 10),
-        UiButton(
-          label: g.infiniteTries ? 'SINIRSIZ DENEME: AÇIK' : 'SINIRSIZ DENEME: KAPALI',
+          label: g.infiniteTries ? 'UNLIMITED TRIES: ON' : 'UNLIMITED TRIES: OFF',
           color: g.infiniteTries ? uiTeal : uiPurple,
           small: true,
           onTap: () => setState(() => g.infiniteTries = !g.infiniteTries),
         ),
         const SizedBox(height: 10),
         UiButton(
-          label: 'TEST MODUNDAN ÇIK (NORMAL OYUN)',
+          label: 'EXIT LEVEL SELECT (NORMAL GAME)',
           color: uiPurple,
           small: true,
           onTap: () {
@@ -98,7 +102,7 @@ class _AdminPageState extends State<AdminPage> {
         ),
         const SizedBox(height: 10),
         UiButton(
-          label: _confirmReset ? 'EMİN MİSİN? TEKRAR DOKUN' : 'İLERLEMEYİ SIFIRLA',
+          label: _confirmReset ? 'ARE YOU SURE? TAP AGAIN' : 'RESET PROGRESS',
           color: _confirmReset ? const Color(0xFFB3261E) : uiPurple,
           small: true,
           onTap: () async {

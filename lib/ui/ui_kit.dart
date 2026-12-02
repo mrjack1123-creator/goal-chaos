@@ -314,7 +314,11 @@ class _MenuTileState extends State<MenuTile> {
                       child: Text(widget.label, softWrap: false, style: uiText(19, italic: true, spacing: 0.5), maxLines: 1),
                     ),
                     if (widget.caption != null)
-                      Text(widget.caption!, style: uiText(11, color: const Color(0xCCFFFFFF), w: FontWeight.w700, spacing: 1, shadow: false), maxLines: 1),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(widget.caption!, softWrap: false, style: uiText(11, color: const Color(0xCCFFFFFF), w: FontWeight.w700, spacing: 1, shadow: false), maxLines: 1),
+                      ),
                   ]),
                 ),
               ]),
@@ -417,7 +421,7 @@ class UiPage extends StatelessWidget {
         const SizedBox(height: 16),
         Expanded(child: SingleChildScrollView(child: child)),
         const SizedBox(height: 12),
-        SkewButton.color(label: 'GERİ', glyph: Glyph.back, color: uiPurple, onTap: onBack, height: 52),
+        SkewButton.color(label: 'BACK', glyph: Glyph.back, color: uiPurple, onTap: onBack, height: 52),
         const SizedBox(height: 20),
       ],
     );

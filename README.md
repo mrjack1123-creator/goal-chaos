@@ -1,17 +1,18 @@
-# Inkick
+# Goal Chaos
 
-Parmağınla falsolu yolu çiz, top o yoldan gitsin. Elle çizilmiş, tek oyunculu bir frikik oyunu (Flutter + Flame).
+Draw a curve with your finger and the ball follows it. A hand-drawn, single-player free-kick game where every level adds a new twist (Flutter + Flame).
 
-- Tasarım: [tasarim.md](tasarim.md)
-- Ajanlar için not: [AGENTS.md](AGENTS.md)
+- Design: [tasarim.md](tasarim.md)
+- Note for agents: [AGENTS.md](AGENTS.md)
+- Credits and licenses: [CREDITS.md](CREDITS.md), [LISANSLAR.md](LISANSLAR.md)
 
-## Yerelde deneme (Windows)
+## Run locally (Windows)
 
 ```
 flutter run -d chrome
 ```
 
-## Testler
+## Tests
 
 ```
 flutter analyze

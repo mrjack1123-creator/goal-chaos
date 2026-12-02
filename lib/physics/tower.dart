@@ -31,11 +31,11 @@ class Tower {
 
   /// Boss katları: 5 zürafa, 10 kertenkeleler, 15 timsah, 20 ayı, 25 trol (sonra başa döner).
   static const bossNames = <int, String>{
-    5: 'ZÜRAFA',
-    10: 'KERTENKELE ADAMLAR',
-    15: 'TİMSAH',
-    20: 'AYI',
-    25: 'TROL',
+    5: 'GIRAFFE',
+    10: 'LIZARD MEN',
+    15: 'CROCODILE',
+    20: 'BEAR',
+    25: 'TROLL',
   };
 
   static bool isBoss(int floor) => floor % 5 == 0;

@@ -1,32 +1,32 @@
-/// Başarılar: koşulları oyun içinde (`InkickGame`) denetlenir, burada yalnızca adları ve açıklamaları durur.
+/// Achievements: the conditions are checked in the game (`InkickGame`); only names and descriptions live here.
 class Achievement {
   final String id, title, desc;
   const Achievement(this.id, this.title, this.desc);
 }
 
 const achievementList = <Achievement>[
-  Achievement('ilk_gol', 'İLK GOL', 'İlk golünü at.'),
-  Achievement('doksan', 'DOKSAN', 'Üst köşeye (doksan) gol at.'),
-  Achievement('direk', 'DİREĞİN DOSTU', 'Direkten dönüp içeri giren bir gol at.'),
-  Achievement('seri3', 'COŞKU', 'Üst üste 3 gol at.'),
-  Achievement('seri5', 'ALEV ALDI', 'Üst üste 5 gol at.'),
-  Achievement('gol50', 'GOL MAKİNESİ', 'Toplam 50 gol at.'),
-  Achievement('gol100', 'EFSANE', 'Toplam 100 gol at.'),
-  Achievement('bolum5', 'ISINDIK', '5. bölüme ulaş.'),
-  Achievement('bolum10', 'YOL ALIYORUZ', '10. bölüme ulaş.'),
-  Achievement('bolum20', 'USTA', '20. bölüme ulaş.'),
-  Achievement('bolum25', 'SON SINAV', '25. bölüme ulaş.'),
-  Achievement('boss_zurafa', 'ZÜRAFA AVCISI', 'Zürafa boss\'unu yen.'),
-  Achievement('boss_kertenkele', 'KERTENKELE AVCISI', 'Kertenkele adamlar boss\'unu yen.'),
-  Achievement('boss_timsah', 'TİMSAH AVCISI', 'Timsah boss\'unu yen.'),
-  Achievement('boss_ayi', 'AYI AVCISI', 'Ayı boss\'unu yen.'),
-  Achievement('boss_trol', 'TROL AVCISI', 'Trol boss\'unu yen.'),
-  Achievement('gunluk_ilk', 'GÜNÜN TROLÜ', 'Günün Trolü\'nü ilk kez oyna.'),
-  Achievement('gunluk_tam', 'GÜN TAMAM', 'Günün Trolü\'nün bütün bölümlerini geç.'),
-  Achievement('gunluk_seri3', 'ALIŞKANLIK', 'Üst üste 3 gün Günün Trolü\'nü oyna.'),
+  Achievement('ilk_gol', 'FIRST GOAL', 'Score your first goal.'),
+  Achievement('doksan', 'TOP BINS', 'Score into the top corner.'),
+  Achievement('direk', 'POST PAL', 'Score a goal that bounces in off the post.'),
+  Achievement('seri3', 'ON A ROLL', 'Score 3 goals in a row.'),
+  Achievement('seri5', 'ON FIRE', 'Score 5 goals in a row.'),
+  Achievement('gol50', 'GOAL MACHINE', 'Score 50 goals in total.'),
+  Achievement('gol100', 'LEGEND', 'Score 100 goals in total.'),
+  Achievement('bolum5', 'WARMED UP', 'Reach level 5.'),
+  Achievement('bolum10', 'MAKING PROGRESS', 'Reach level 10.'),
+  Achievement('bolum20', 'MASTER', 'Reach level 20.'),
+  Achievement('bolum25', 'FINAL TEST', 'Reach level 25.'),
+  Achievement('boss_zurafa', 'GIRAFFE HUNTER', 'Beat the giraffe boss.'),
+  Achievement('boss_kertenkele', 'LIZARD HUNTER', 'Beat the lizard men boss.'),
+  Achievement('boss_timsah', 'CROCODILE HUNTER', 'Beat the crocodile boss.'),
+  Achievement('boss_ayi', 'BEAR HUNTER', 'Beat the bear boss.'),
+  Achievement('boss_trol', 'TROLL HUNTER', 'Beat the troll boss.'),
+  Achievement('gunluk_ilk', 'DAILY CHAOS', 'Play Daily Chaos for the first time.'),
+  Achievement('gunluk_tam', 'DAY COMPLETE', 'Clear every level of Daily Chaos.'),
+  Achievement('gunluk_seri3', 'HABIT', 'Play Daily Chaos 3 days in a row.'),
 ];
 
-/// Boss katına (5, 10, 15, 20, 25) karşılık gelen başarı.
+/// Achievement for each boss level (5, 10, 15, 20, 25).
 const bossAchievement = <int, String>{
   5: 'boss_zurafa',
   10: 'boss_kertenkele',

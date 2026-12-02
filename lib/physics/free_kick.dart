@@ -192,58 +192,58 @@ enum Outcome { goal, saved, wall, post, miss }
 /// Trol Kulesi şakaları (tasarım 4.0). Her kat 1–2 tanesini getirir.
 enum Prank {
   /// Çizilen eğrinin falsosu ters döner (oyun tarafında, vuruş hesaplanırken).
-  reverseSpin('TERS FALSO', 'Falso ters döner!'),
+  reverseSpin('REVERSED CURVE', 'Curve spin is reversed!'),
 
   /// Rüzgâr uçuş sırasında yön değiştirir.
-  storm('FIRTINA', 'Rüzgâr havada yön değiştirir!'),
+  storm('STORM', 'The wind changes direction mid-air!'),
 
   /// Yere değen top kayar, zıplamaz.
-  ice('BUZLU SAHA', 'Top yerde kayar, zıplamaz!'),
+  ice('ICY PITCH', 'The ball slides and will not bounce!'),
 
   /// Vuruş anında baraj topun öbür yanına ışınlanır.
-  teleportWall('IŞINLANAN BARAJ', 'Baraj vuruşta öbür yana geçer!'),
+  teleportWall('TELEPORTING WALL', 'The wall jumps to the other side when you kick!'),
 
   /// Kalede iki kaleci var.
-  twinKeeper('İKİZ KALECİ', 'Kalede iki kaleci var!'),
+  twinKeeper('TWIN KEEPERS', 'Two keepers in goal!'),
 
   /// Kale her vuruştan önce başka yere kayar.
-  slidingGoal('KAYAN KALE', 'Kale her atıştan önce yer değiştirir!'),
+  slidingGoal('SLIDING GOAL', 'The goal moves before every shot!'),
 
   /// Kale çok dar.
-  narrowGoal('DARALAN KALE', 'Kale çok daraldı!'),
+  narrowGoal('NARROW GOAL', 'The goal shrank!'),
 
   /// Kaleci görünmez (gol ya da kurtarışa dek).
-  invisibleKeeper('GÖRÜNMEZ KALECİ', 'Kaleci görünmez oldu!'),
+  invisibleKeeper('INVISIBLE KEEPER', 'The keeper is invisible!'),
 
   /// Direkler lastik: top daha sert geri fırlar.
-  rubberPosts('LASTİK DİREK', 'Direkler lastik gibi fırlatır!'),
+  rubberPosts('RUBBER POSTS', 'The posts bounce the ball back hard!'),
 
   /// Kalenin önünde balonlar süzülür; topa değince patlar ve topu yavaşlatır.
-  balloons('BALONLAR', 'Tribünden balonlar geldi!'),
+  balloons('BALLOONS', 'Balloons drift in from the stands!'),
 
   /// Top çok büyük.
-  giantBall('DEV TOP', 'Top kocaman oldu!'),
+  giantBall('GIANT BALL', 'The ball is huge!'),
 
   /// Top çok küçük.
-  miniBall('MİNİ TOP', 'Top minicik oldu!'),
+  miniBall('MINI BALL', 'The ball is tiny!'),
 
   /// Atış için süre var (oyun tarafında).
-  timedShot('SAATLİ ATIŞ', 'Süre dolmadan at!'),
+  timedShot('SHOT CLOCK', 'Shoot before time runs out!'),
 
   /// Ekran sağdan sola ayna gibi döner (görüntü ve dokunuş oyun tarafında).
-  mirrorScreen('AYNA EKRAN', 'Ekran ayna gibi ters döndü!'),
+  mirrorScreen('MIRROR SCREEN', 'The screen is flipped like a mirror!'),
 
   /// Top ıslak: falso tutmaz, top biraz yavaş uçar (vuruş hesaplanırken, oyun tarafında).
-  wetBall('ISLAK TOP', 'Top ıslak: falso tutmuyor!'),
+  wetBall('WET BALL', 'The ball is wet: no curve!'),
 
   /// Kamera yan yatar (görüntü ve dokunuş oyun tarafında).
-  tiltCam('YATIK KAMERA', 'Kamera yan yattı!'),
+  tiltCam('TILTED CAMERA', 'The camera is tilted!'),
 
   /// Barajdakiler dev gibi uzun: üstünden aşmak neredeyse imkânsız.
-  giantWall('DEV BARAJ', 'Baraj devleşti, altı yok üstü yok!'),
+  giantWall('GIANT WALL', 'The wall grew huge: no way over!'),
 
   /// Bölümü geçmek için iki gol gerekir (oyun tarafında).
-  twoBalls('İKİ TOP', 'Bu bölümde iki gol lazım!');
+  twoBalls('TWO BALLS', 'You need two goals this level!');
 
   const Prank(this.title, this.hint);
   final String title, hint;

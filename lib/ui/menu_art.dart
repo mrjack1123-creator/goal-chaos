@@ -98,7 +98,7 @@ class _InkickLogoState extends State<InkickLogo> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
-    final fs = w * 0.30;
+    final fs = w * 0.27;
     TextStyle base(Paint? fg, Color? col) => TextStyle(
           fontFamily: kFont,
           fontSize: fs,
@@ -124,7 +124,7 @@ class _InkickLogoState extends State<InkickLogo> with SingleTickerProviderStateM
       ).createShader(Rect.fromLTWH(0, 0, w, fs));
     return SizedBox(
       width: w,
-      height: fs * 1.55,
+      height: fs * 2.05,
       child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
         // Işıklı eğri
         Positioned.fill(
@@ -132,19 +132,22 @@ class _InkickLogoState extends State<InkickLogo> with SingleTickerProviderStateM
               animation: _c, builder: (_, __) => CustomPaint(painter: _TrailPainter(Curves.easeOutCubic.transform((_c.value * 1.6).clamp(0.0, 1.0))))),
         ),
         // Gölge ve kalın kenar
-        // Tek satır: sığmazsa küçülür (eskiden "INKIC / K" diye ikiye bölünebiliyordu).
+        // İki satır: GOAL üstte, CHAOS altta; her biri sığmazsa küçülür.
         SizedBox(
           width: w,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Stack(children: [
-              Transform.translate(
-                  offset: Offset(0, fs * 0.07),
-                  child: Text('INKICK', softWrap: false, maxLines: 1, style: base(Paint()..color = const Color(0xFF7A3F00), null))),
-              Text('INKICK', softWrap: false, maxLines: 1, style: base(outline, null)),
-              Text('INKICK', softWrap: false, maxLines: 1, style: base(fill, null)),
-            ]),
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final word in const ['GOAL', 'CHAOS'])
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Stack(children: [
+                  Transform.translate(
+                      offset: Offset(0, fs * 0.07),
+                      child: Text(word, softWrap: false, maxLines: 1, style: base(Paint()..color = const Color(0xFF7A3F00), null))),
+                  Text(word, softWrap: false, maxLines: 1, style: base(outline, null)),
+                  Text(word, softWrap: false, maxLines: 1, style: base(fill, null)),
+                ]),
+              ),
+          ]),
         ),
       ]),
     );

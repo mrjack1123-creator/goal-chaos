@@ -214,7 +214,7 @@ Bütün hazır modeller CC0 (Quaternius). Ayrıntılar `LISANSLAR.md`'de. Yeni h
   - Dosyalar: `lib/ui/menu.dart` (ana sayfa + top seçimi), `ui_kit.dart` (ortak renk, düğme, sayfa çerçevesi), `info_pages.dart` (Nasıl oynanır, Trol rehberi, Emeği geçenler), `admin_menu.dart` (Test menüsü).
   - Ana sayfa: OYNA/DEVAM ET, TOPLAR, TROL REHBERİ, NASIL OYNANIR, SES; altta REKOR KAT, EN İYİ SKOR, TOPLAM GOL; alt bağlantılar EMEĞİ GEÇENLER ve TEST MENÜSÜ.
   - Trol rehberi: boss ve şakalar `bestFloor`'a göre açılır (kapalılar "???"). Şaka tanıtım katları `InkickGame.prankIntro`, boss'lar `InkickGame.bossNames`. Test: her şakanın tanıtım katı olmalı (`widget_test.dart`).
-  - Emeği geçenler ekranı `EMEGI_GECENLER.md` dosyasının "## Ekrana girecek metin" bölümünü okur (pubspec'te asset). Dosyaya eser eklenince ekran kendiliğinden güncellenir; yeni model/ses eklerken dosyayı güncellemeyi unutma.
+  - Emeği geçenler ekranı `CREDITS.md` dosyasının "## Ekrana girecek metin" bölümünü okur (pubspec'te asset). Dosyaya eser eklenince ekran kendiliğinden güncellenir; yeni model/ses eklerken dosyayı güncellemeyi unutma.
   - Test menüsü (mağaza incelemecisi ve geliştirici için): kata git (1–25, 30/40/50), boss'a git, şakaları elle seç, sınırsız deneme, test modundan çık, ilerlemeyi sıfırla (iki dokunuş). Test modunda (`testMode`; `?kat=` ve `?boss=` da açar) rekor kat, en iyi skor ve toplam gol (top açma) kaydedilmez. Mağaza incelemesi notuna "ana menü > TEST MENÜSÜ" yazılacak.
   - `bestFloor` artık kata çıkılınca hemen saklanır (eskiden yalnızca kule bitince).
 
@@ -262,3 +262,12 @@ Bütün hazır modeller CC0 (Quaternius). Ayrıntılar `LISANSLAR.md`'de. Yeni h
 - **Denge botu (orta düzey, atış başına gol):** bölüm 19 %42, 21 %37, 22 %41, 23 %30, 24 %40; bot ayna/yatık dokunuşu ve iki golü modellemez, bu yüzden o satırlar iyimserdir. Elle denenmeli.
 - Ekran turu: `?tur=1&boy=390x844&yeni=1` yalnızca yeni şakaları gezer (`p_<şaka>_*` görüntüleri).
 - Şaka kartı yeni dile geçirildi (koyu panel, altın çizgiler, italik ad).
+
+## Yeni ad, İngilizce ana dil ve Apple taraması (2026-12-02)
+
+- **Ad: Goal Chaos.** Görünen ad her yerde değişti (Info.plist, Android, web, pubspec açıklaması, logo iki satır "GOAL / CHAOS", yükleme ekranı). Dart paket adı `inkick` ve paket kimliği `com.ojfamilia.inkick` bilerek değişmedi.
+- **Ana dil İngilizce.** Oyun içi bütün metinler İngilizceye çevrildi. Sözlük: Trol Modu → Chaos Mode, Günün Trolü → Daily Chaos, Trol Rehberi → Chaos Guide, şaka → twist, bölüm → level, test menüsü → Level Select, emeği geçenler → Credits. Görünür metinde "tower/floor" geçmez.
+- Kod içi tanımlayıcılar (`floor`, `Tower`, `Prank`, başarı kimlikleri) ve yorumlar Türkçe/eski adlarıyla kaldı; kullanıcıya görünmez.
+- `EMEGI_GECENLER.md` → `CREDITS.md` (İngilizce; ekran "## Credits text" bölümünü okur).
+- Simge ve açılış görüntüsü: `flutter test tools/make_icons_test.dart` sonra `dart tools/strip_alpha.dart`.
+- Apple taraması: `APPLE_INCELEME_RAPORU.md`.

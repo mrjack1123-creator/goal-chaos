@@ -104,7 +104,7 @@ class InkickGame extends FlameGame {
   int dailyLevel = 0;
 
   /// Oyun bitti kartının başlığı ve altyazısı (normal ve günlük koşuda farklı).
-  String overTitle = 'OYUN BİTTİ!', overSub = '';
+  String overTitle = 'GAME OVER!', overSub = '';
   double? _openMenuAt;
 
   /// Bugün Günün Trolü oynandı mı, serisi kaç gün (dün oynandıysa sürer).
@@ -685,8 +685,8 @@ class InkickGame extends FlameGame {
       _dailyFinish(false);
       return;
     }
-    overTitle = 'OYUN BİTTİ!';
-    overSub = '${floor}. BÖLÜME ULAŞTIN  ·  REKOR: ${math.max(bestFloor, floor)}. BÖLÜM';
+    overTitle = 'GAME OVER!';
+    overSub = 'LEVEL $floor REACHED  ·  BEST: LEVEL ${math.max(bestFloor, floor)}';
     towerOverFloor = floor;
     towerOverAt = clock;
     if (!testMode && floor > bestFloor) bestFloor = floor;
@@ -742,7 +742,7 @@ class InkickGame extends FlameGame {
     final a = achievementList.where((e) => e.id == id);
     if (a.isEmpty) return;
     achievements.add(id);
-    toast = 'BAŞARI: ${a.first.title}';
+    toast = 'ACHIEVEMENT: ${a.first.title}';
     toastAt = clock;
     Sound.play('pling', volume: 0.7);
     saveProgress();
@@ -809,8 +809,8 @@ class InkickGame extends FlameGame {
       if (dailyStreak >= 3) _unlock('gunluk_seri3');
       saveProgress();
     }
-    overTitle = completed ? 'GÜNÜN TROLÜ TAMAM!' : 'GÜNÜN TROLÜ BİTTİ';
-    overSub = '$levels / ${Tower.dailyLevels} BÖLÜM  ·  SERİ: $dailyStreak GÜN';
+    overTitle = completed ? 'DAILY CHAOS COMPLETE!' : 'DAILY CHAOS OVER';
+    overSub = '$levels / ${Tower.dailyLevels} LEVELS  ·  STREAK: $dailyStreak DAYS';
     towerOverAt = clock;
     _openMenuAt = clock + 3.3;
     dailyMode = false;
@@ -832,11 +832,11 @@ class InkickGame extends FlameGame {
       _wallStreak = _saveStreak = 0;
     }
     if (_wallStreak >= 2) {
-      toast = 'İPUCU: Barajı aşmak için çizgiyi daha yukarı bitir';
+      toast = 'TIP: End your line higher to clear the wall';
       toastAt = clock;
       _wallStreak = 0;
     } else if (_saveStreak >= 2) {
-      toast = 'İPUCU: Köşelere doğru falso vererek kaleciyi şaşırt';
+      toast = 'TIP: Curve the ball toward the corners to fool the keeper';
       toastAt = clock;
       _saveStreak = 0;
     }
@@ -980,7 +980,7 @@ class InkickGame extends FlameGame {
     for (var i = BallDesign.all.length - 1; i > ballDesign; i--) {
       if (totalGoals >= BallDesign.all[i].unlockGoals && !_seenUnlock(i)) {
         ballDesign = i;
-        toast = 'YENİ TOP: ${BallDesign.all[i].name.toUpperCase()}';
+        toast = 'NEW BALL: ${BallDesign.all[i].name.toUpperCase()}';
         toastAt = clock;
         Sound.play('pling');
         _unlockedSeen = i;
@@ -1356,7 +1356,7 @@ class PitchView extends PositionComponent
         color: Color.fromRGBO(255, 150, 150, 0.8 + 0.2 * pulse),
         shadows: const [Shadow(blurRadius: 4, color: Color(0xCC000000), offset: Offset(0, 1))],
       ),
-    ).render(c, 'TİMSAH', Vector2(tip.dx, y - 28), anchor: Anchor.center);
+    ).render(c, 'CROCODILE', Vector2(tip.dx, y - 28), anchor: Anchor.center);
   }
 
   /// Topun arkasında parlayan, gittikçe incelen iz.
@@ -1591,7 +1591,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
     if (since < 2.8) {
       // Atış yapıldı: kısa tebrik.
       final a = since < 0.2 ? since / 0.2 : (since > 2.4 ? (2.8 - since) / 0.4 : 1.0);
-      _plate(canvas, s, s.y * 0.30, 'İŞTE BU KADAR!', 'Top çizdiğin yere gider. Eğriyi büküp falso da verebilirsin.', a);
+      _plate(canvas, s, s.y * 0.30, 'NICE!', 'The ball goes where you draw. Bend the line to add curve.', a);
       return;
     }
     if (!game.tutorialActive || game.menuOpen || game.phase != Phase.aiming || game.stroke.isNotEmpty) return;
@@ -1640,7 +1640,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
       ..strokeWidth = 3
       ..color = const Color(0xFF160B1C));
 
-    _plate(canvas, s, s.y * 0.42, 'ÇİZ VE BIRAK', 'Topun üstüne bas, kaleye doğru çiz, parmağını kaldır.', 1);
+    _plate(canvas, s, s.y * 0.42, 'DRAW AND RELEASE', 'Press the ball, draw toward the goal, then lift your finger.', 1);
   }
 
   /// Eğik, koyu plaka üzerinde başlık ve açıklama (rehber ve tebrik).
@@ -1709,7 +1709,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
 
     // Sağ üst: puan ve gol / atış.
     final scoreText = '${game.score}';
-    final sub = 'GOL ${game.goals}/${game.shots}';
+    final sub = 'GOALS ${game.goals}/${game.shots}';
     final sw = _score.getLineMetrics(scoreText).width + _small.getLineMetrics(sub).width + 14;
     final scoreRect = Rect.fromLTWH(s.x - sw - 40, 14, sw + 28, 36);
     _pill(canvas, scoreRect);
@@ -1720,7 +1720,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
 
     // Sağ üst, puanın altında: kat ve deneme hakları (Trol Kulesi), altında bu katın şakaları.
     {
-      final floorText = 'BÖLÜM ${game.floor}';
+      final floorText = 'LEVEL ${game.floor}';
       final fw = _score.getLineMetrics(floorText).width;
       final r = Rect.fromLTWH(s.x - fw - 86, 58, fw + 74, 30);
       _pill(canvas, r);
@@ -1732,7 +1732,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
       }
       var y = r.bottom + 14;
       if (game.dailyMode) {
-        _tag.render(canvas, 'GÜNÜN TROLÜ', Vector2(r.right - 8, y), anchor: Anchor.centerRight);
+        _tag.render(canvas, 'DAILY CHAOS', Vector2(r.right - 8, y), anchor: Anchor.centerRight);
         y += 17;
       }
       if (game.bossKick) {
@@ -1742,7 +1742,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
         y += 17;
       }
       for (final p in game.setup.pranks) {
-        final label = p == Prank.twoBalls ? 'İKİ TOP · ${game.levelGoals}/2' : p.title;
+        final label = p == Prank.twoBalls ? 'TWO BALLS · ${game.levelGoals}/2' : p.title;
         _tag.render(canvas, label, Vector2(r.right - 8, y), anchor: Anchor.centerRight);
         y += 17;
       }
@@ -1752,7 +1752,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
     final barRect = Rect.fromLTWH(14, 14, math.min(150, s.x * 0.38), 36);
     _pill(canvas, barRect);
     final trackL = barRect.left + 14, trackR = barRect.right - 14;
-    _tiny.render(canvas, game.streak >= 2 ? 'COŞKU  ·  SERİ ${game.streak}' : 'COŞKU',
+    _tiny.render(canvas, game.streak >= 2 ? 'HYPE  ·  STREAK ${game.streak}' : 'HYPE',
         Vector2(trackL, barRect.top + 11), anchor: Anchor.centerLeft);
     final track = RRect.fromLTRBR(trackL, barRect.top + 20, trackR, barRect.top + 27, const Radius.circular(4));
     canvas.drawRRect(track, Paint()..color = const Color(0x44FFFFFF));
@@ -1783,10 +1783,10 @@ class Hud extends Component with HasGameReference<InkickGame> {
               [const Color(0xFFFF3D3D), Color.fromRGBO(255, 230, 80, pulse)]),
       );
     }
-    _tiny.render(canvas, 'ADRENALİN', Vector2(aL + 2, adr.center.dy), anchor: Anchor.centerLeft);
+    _tiny.render(canvas, 'ADRENALINE', Vector2(aL + 2, adr.center.dy), anchor: Anchor.centerLeft);
 
     if (game.phase == Phase.aiming && game.stroke.isEmpty) {
-      final hint = ready ? 'ADRENALİN DOLU! Füze şut için çiz' : 'Toptan kaleye bir eğri çiz';
+      final hint = ready ? 'ADRENALINE FULL! Draw for a rocket shot' : 'Draw a curve from the ball to the goal';
       final hw = _hint.getLineMetrics(hint).width;
       final r = Rect.fromCenter(center: Offset(s.x / 2, s.y * 0.93), width: hw + 32, height: 38);
       _pill(canvas, r);
@@ -1837,12 +1837,12 @@ class Hud extends Component with HasGameReference<InkickGame> {
       );
       boss.render(canvas, 'BOSS', Vector2(s.x / 2, y - 18), anchor: Anchor.center);
       final title = game.setup.trollKeeper
-          ? 'SON SINAV: TROL KALEDE!'
+          ? 'FINAL TEST: THE TROLL IS IN GOAL!'
           : game.setup.lizardWall
-          ? 'KERTENKELELER BARAJDA!'
+          ? 'LIZARD MEN IN THE WALL!'
           : game.setup.crocKeeper
-          ? 'TİMSAH KALEDE!'
-          : (game.setup.bearKeeper ? 'AYI KALEDE!' : 'ZÜRAFA BARAJDA!');
+          ? 'THE CROCODILE IS IN GOAL!'
+          : (game.setup.bearKeeper ? 'THE BEAR IS IN GOAL!' : 'THE GIRAFFE IS IN THE WALL!');
       final tw = name.getLineMetrics(title).width;
       canvas.save();
       canvas.translate(s.x / 2, y + 14);
@@ -1853,14 +1853,14 @@ class Hud extends Component with HasGameReference<InkickGame> {
       if (game.showBossHint) {
         // İpucu kartı: boss'un zayıf yanı (tasarım 4.6).
         final hint = game.setup.trollKeeper
-            ? 'İPUCU: Eğilemez. Alt köşelere vur!'
+            ? 'TIP: It cannot bend down. Aim for the low corners!'
             : game.setup.lizardWall
-            ? 'İPUCU: Çok yüksek zıplarlar. Yerden sert vur!'
+            ? 'TIP: They jump very high. Shoot hard along the ground!'
             : game.setup.crocKeeper
-            ? 'İPUCU: Yerdeki topu yer. Doksanlara vur!'
+            ? 'TIP: It stops low shots. Go for the top corners!'
             : game.setup.bearKeeper
-            ? 'İPUCU: Geç uzanır. Çok falsolu vur!'
-            : 'İPUCU: Bacak arası ve iki yanı boş!';
+            ? 'TIP: Slow to react. Add lots of curve!'
+            : 'TIP: The gap between the legs and both sides are open!';
         final hp = TextPaint(
           style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w800, color: Color.fromRGBO(255, 230, 140, a)),
         );
@@ -1886,7 +1886,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
       }
       TextPaint(
         style: TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 4, color: Color.fromRGBO(255, 210, 63, a)),
-      ).render(canvas, 'TROL ŞAKASI · BÖLÜM ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
+      ).render(canvas, 'CHAOS TWIST · LEVEL ${game.floor}', Vector2(s.x / 2, y - hgt / 2 + 24), anchor: Anchor.center);
       for (var i = 0; i < pr.length; i++) {
         final cy = y - hgt / 2 + 70 + i * 58;
         TextPaint(
@@ -1902,7 +1902,7 @@ class Hud extends Component with HasGameReference<InkickGame> {
     final oSince = game.clock - game.towerOverAt;
     if (oSince < 3.2) {
       final a = oSince < 0.2 ? oSince / 0.2 : (oSince > 2.8 ? (3.2 - oSince) / 0.4 : 1.0);
-      final win = game.overTitle.contains('TAMAM');
+      final win = game.overTitle.contains('COMPLETE');
       final y = s.y * 0.42;
       canvas.drawRect(Rect.fromLTWH(0, y - 56, s.x, 112), Paint()..color = Color.fromRGBO(20, 8, 30, 0.86 * a));
       TextPaint(
@@ -1939,22 +1939,22 @@ class Hud extends Component with HasGameReference<InkickGame> {
             fontStyle: FontStyle.italic,
             color: Color.fromRGBO(255, 77, 77, a),
             shadows: _shadow),
-      ).render(canvas, 'ZAMAN DOLDU!', Vector2(s.x / 2, s.y * 0.52), anchor: Anchor.center);
+      ).render(canvas, "TIME'S UP!", Vector2(s.x / 2, s.y * 0.52), anchor: Anchor.center);
     }
 
     final sim = game.sim;
     if (game.phase == Phase.result && sim != null) {
       final (text, color) = switch (sim.outcome!) {
         Outcome.goal => sim.topCorner
-            ? ('DOKSAN!', const Color(0xFFFF4DD2))
-            : (sim.offThePost ? ('DİREKTEN GOL!', const Color(0xFFFFD23F)) : ('GOL!', const Color(0xFFFFD23F))),
+            ? ('TOP CORNER!', const Color(0xFFFF4DD2))
+            : (sim.offThePost ? ('OFF THE POST!', const Color(0xFFFFD23F)) : ('GOAL!', const Color(0xFFFFD23F))),
         Outcome.saved => sim.caught
-            ? ('TUTTU!', const Color(0xFFFFFFFF))
-            : ('ÇELDİ!', const Color(0xFFFFFFFF)),
-        Outcome.wall => ('BARAJ', const Color(0xFFFFFFFF)),
-        Outcome.post => (sim.postHits.isNotEmpty && sim.postHits.last.crossbar ? 'ÜST DİREK!' : 'DİREK!',
+            ? ('CAUGHT!', const Color(0xFFFFFFFF))
+            : ('SAVED!', const Color(0xFFFFFFFF)),
+        Outcome.wall => ('WALL', const Color(0xFFFFFFFF)),
+        Outcome.post => (sim.postHits.isNotEmpty && sim.postHits.last.crossbar ? 'CROSSBAR!' : 'POST!',
             const Color(0xFFFFE08A)),
-        Outcome.miss => ('DIŞARI', const Color(0xFFFFFFFF)),
+        Outcome.miss => ('WIDE', const Color(0xFFFFFFFF)),
       };
       // Yazı büyüyerek gelir.
       final t = game.resultTime;

@@ -1,11 +1,11 @@
 {
-    "name": "inkick",
-    "short_name": "inkick",
+    "name": "Goal Chaos",
+    "short_name": "Goal Chaos",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#1F6E35",
     "theme_color": "#1F6E35",
-    "description": "Draw the curve free kick game",
+    "description": "Draw the curve, bend the free kick, survive the chaos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

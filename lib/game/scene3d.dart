@@ -346,12 +346,12 @@ class BallDesign {
   const BallDesign(this.name, this.paint, {this.gloss = 0.7, this.unlockGoals = 0});
 
   static final List<BallDesign> all = [
-    BallDesign('Klasik', _classic, unlockGoals: 0),
+    BallDesign('Classic', _classic, unlockGoals: 0),
     BallDesign('Zebra', _zebra, unlockGoals: 2),
-    BallDesign('Ateş', _fire, unlockGoals: 5),
-    BallDesign('Yıldız', _star, gloss: 0.9, unlockGoals: 9),
-    BallDesign('Gökkuşağı', _rainbow, unlockGoals: 14),
-    BallDesign('Galaksi', _galaxy, gloss: 1, unlockGoals: 20),
+    BallDesign('Fire', _fire, unlockGoals: 5),
+    BallDesign('Star', _star, gloss: 0.9, unlockGoals: 9),
+    BallDesign('Rainbow', _rainbow, unlockGoals: 14),
+    BallDesign('Galaxy', _galaxy, gloss: 1, unlockGoals: 20),
   ];
 }
 

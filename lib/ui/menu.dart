@@ -130,16 +130,16 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
 
   Widget _homePage() {
     final inProgress = g.shots > 0;
-    final playSub = inProgress ? 'BÖLÜM ${g.floor}' : (g.bestFloor > 1 ? 'REKORUN: BÖLÜM ${g.bestFloor}' : 'HAZIR MISIN?');
+    final playSub = inProgress ? 'LEVEL ${g.floor}' : (g.bestFloor > 1 ? 'BEST: LEVEL ${g.bestFloor}' : 'READY?');
     return LayoutBuilder(builder: (context, c) {
       final tight = c.maxHeight < 640;
       return Column(
         children: [
           const SizedBox(height: 10),
           _in(0, Row(children: [
-            _stat(Glyph.tower, 'REKOR BÖLÜM', '${g.bestFloor}'),
-            _stat(Glyph.ball, 'GOL', '${g.totalGoals}'),
-            _stat(Glyph.star, 'SKOR', '${g.bestScore}'),
+            _stat(Glyph.tower, 'BEST LEVEL', '${g.bestFloor}'),
+            _stat(Glyph.ball, 'GOALS', '${g.totalGoals}'),
+            _stat(Glyph.star, 'SCORE', '${g.bestScore}'),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
@@ -161,17 +161,17 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
             ),
           ])),
           const Spacer(flex: 1),
-          _in(2, const ModeTag('TROL MODU')),
+          _in(2, const ModeTag('CHAOS MODE')),
           const SizedBox(height: 2),
           _in(1, Center(child: InkickLogo(width: math.min(c.maxWidth - 40, 300)))),
           if (g.testMode)
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: Text('TEST MODU · BÖLÜM ${g.floor}', style: uiText(13, color: uiRed, spacing: 2, w: FontWeight.w700)),
+              child: Text('LEVEL SELECT · LEVEL ${g.floor}', style: uiText(13, color: uiRed, spacing: 2, w: FontWeight.w700)),
             ),
           const Spacer(flex: 3),
           _in(3, SkewButton(
-            label: inProgress ? 'DEVAM ET' : 'OYNA',
+            label: inProgress ? 'CONTINUE' : 'PLAY',
             subtitle: playSub,
             glyph: Glyph.ball,
             height: tight ? 76 : 92,
@@ -181,10 +181,10 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
           )),
           SizedBox(height: tight ? 10 : 14),
           _in(4, MenuTile(
-            label: 'GÜNÜN TROLÜ',
+            label: 'DAILY CHAOS',
             caption: g.dailyPlayedToday
-                ? 'BUGÜN ${g.dailyBestToday}/${Tower.dailyLevels} · SERİ ${g.dailyStreakShown} GÜN'
-                : 'HER GÜN YENİ ŞAKALAR · SERİ ${g.dailyStreakShown} GÜN',
+                ? 'TODAY ${g.dailyBestToday}/${Tower.dailyLevels} · STREAK ${g.dailyStreakShown} DAYS'
+                : 'NEW TWISTS EVERY DAY · STREAK ${g.dailyStreakShown} DAYS',
             glyph: Glyph.bolt,
             color: const Color(0xFFD9541E),
             height: tight ? 62 : 74,
@@ -192,16 +192,16 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
           )),
           const SizedBox(height: 10),
           _in(5, Row(children: [
-            Expanded(child: MenuTile(label: 'TOPLAR', caption: '${g.ballsOpen}/${BallDesign.all.length} AÇIK', glyph: Glyph.ball, color: uiTeal, onTap: () => _go(_Page.balls), height: tight ? 70 : 84)),
+            Expanded(child: MenuTile(label: 'BALLS', caption: '${g.ballsOpen}/${BallDesign.all.length} UNLOCKED', glyph: Glyph.ball, color: uiTeal, onTap: () => _go(_Page.balls), height: tight ? 70 : 84)),
             const SizedBox(width: 10),
-            Expanded(child: MenuTile(label: 'TROL REHBERİ', caption: 'ŞAKA + BOSS', glyph: Glyph.book, color: uiMagenta, onTap: () => _go(_Page.guide), height: tight ? 70 : 84)),
+            Expanded(child: MenuTile(label: 'CHAOS GUIDE', caption: 'TWISTS + BOSSES', glyph: Glyph.book, color: uiMagenta, onTap: () => _go(_Page.guide), height: tight ? 70 : 84)),
           ])),
           const SizedBox(height: 10),
           _in(6, Row(children: [
             Expanded(
               child: MenuTile(
-                label: 'PROFİL',
-                caption: '${g.achievements.length}/${achievementList.length} BAŞARI',
+                label: 'PROFILE',
+                caption: '${g.achievements.length}/${achievementList.length} ACHIEVEMENTS',
                 glyph: Glyph.star,
                 color: uiPurple,
                 onTap: () => _go(_Page.profile),
@@ -209,13 +209,13 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
               ),
             ),
             const SizedBox(width: 10),
-            Expanded(child: MenuTile(label: 'NASIL OYNANIR', caption: '6 KISA ADIM', glyph: Glyph.help, color: uiBlue, onTap: () => _go(_Page.howTo), height: tight ? 70 : 84)),
+            Expanded(child: MenuTile(label: 'HOW TO PLAY', caption: '6 QUICK STEPS', glyph: Glyph.help, color: uiBlue, onTap: () => _go(_Page.howTo), height: tight ? 70 : 84)),
           ])),
           const Spacer(),
           _in(7, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            _link('EMEĞİ GEÇENLER', () => _go(_Page.credits)),
+            _link('CREDITS', () => _go(_Page.credits)),
             Text('·', style: uiText(12, color: uiSoft)),
-            _link('TEST MENÜSÜ', () => _go(_Page.admin)),
+            _link('LEVEL SELECT', () => _go(_Page.admin)),
           ])),
           Text('v1.0.0', style: uiText(11, color: const Color(0xAAB9C2D8), spacing: 1, shadow: false)),
           const SizedBox(height: 10),
@@ -228,7 +228,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
     return Column(
       children: [
         const SizedBox(height: 22),
-        const UiHeader(title: 'TOPLAR', subtitle: 'Gol attıkça yeni toplar açılır'),
+        const UiHeader(title: 'BALLS', subtitle: 'Score goals to unlock new balls'),
         const SizedBox(height: 16),
         Expanded(
           child: GridView.count(
@@ -242,7 +242,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
           ),
         ),
         const SizedBox(height: 10),
-        SkewButton.color(label: 'GERİ', glyph: Glyph.back, color: uiPurple, onTap: _home),
+        SkewButton.color(label: 'BACK', glyph: Glyph.back, color: uiPurple, onTap: _home),
         const SizedBox(height: 20),
       ],
     );
@@ -270,7 +270,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
             ),
             const SizedBox(height: 8),
             Text(d.name.toUpperCase(), style: uiText(17, italic: true, spacing: 1)),
-            Text(open ? (selected ? 'SEÇİLİ' : 'SEÇ') : '${d.unlockGoals} GOL',
+            Text(open ? (selected ? 'SELECTED' : 'SELECT') : '${d.unlockGoals} GOALS',
                 style: uiText(12, color: open ? (selected ? uiGold : uiSoft) : uiRed, w: FontWeight.w700, spacing: 1)),
           ],
         ),

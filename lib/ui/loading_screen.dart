@@ -38,9 +38,9 @@ class _LoadingScreenState extends State<LoadingScreen> with SingleTickerProvider
           mainAxisSize: MainAxisSize.min,
           children: [
             Stack(children: [
-              Text('INKICK',
+              Text('GOAL CHAOS',
                   style: TextStyle(
-                    fontSize: 64,
+                    fontSize: 48,
                     fontWeight: FontWeight.w900,
                     fontStyle: FontStyle.italic,
                     letterSpacing: 2,
@@ -51,7 +51,7 @@ class _LoadingScreenState extends State<LoadingScreen> with SingleTickerProvider
                       ..strokeJoin = StrokeJoin.round
                       ..color = uiInk,
                   )),
-              Text('INKICK', style: uiText(64, color: uiGold, w: FontWeight.w900, italic: true, spacing: 2)),
+              Text('GOAL CHAOS', style: uiText(48, color: uiGold, w: FontWeight.w900, italic: true, spacing: 2)),
             ]),
             const SizedBox(height: 28),
             // Zıplayan üç top.
@@ -80,7 +80,7 @@ class _LoadingScreenState extends State<LoadingScreen> with SingleTickerProvider
               ),
             ),
             const SizedBox(height: 18),
-            Text('Stadyum hazırlanıyor…', style: uiText(14, color: uiSoft, spacing: 1)),
+            Text('Preparing the stadium…', style: uiText(14, color: uiSoft, spacing: 1)),
           ],
         ),
       ),

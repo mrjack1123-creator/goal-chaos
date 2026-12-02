@@ -17,9 +17,9 @@ void main() {
     });
 
     test('seri adları sırayla büyür', () {
-      expect(ShotReport.tierName(1), 'ISINDI!');
+      expect(ShotReport.tierName(1), 'WARMING UP!');
       expect(ShotReport.tierName(3), 'HAT-TRICK!');
-      expect(ShotReport.tierName(7), 'EFSANE!');
+      expect(ShotReport.tierName(7), 'LEGENDARY!');
     });
 
     test('doksan golü: gol + doksan, seriyle çarpılır', () {
@@ -29,8 +29,8 @@ void main() {
       expect(sim.outcome, Outcome.goal);
       final r = Scoring.goalReport(sim: sim, shot: shot, streak: 2);
       final labels = r.items.map((i) => i.label).toList();
-      expect(labels, containsAll(['Gol', 'Doksan']));
-      expect(labels, isNot(contains('Falso'))); // falsosuz vuruş
+      expect(labels, containsAll(['Goal', 'Top corner']));
+      expect(labels, isNot(contains('Curve'))); // falsosuz vuruş
       expect(r.base, Scoring.goal + Scoring.topCorner);
       expect(r.total, ((Scoring.goal + Scoring.topCorner) * 1.5).round());
     });
@@ -51,8 +51,8 @@ void main() {
       expect(sim.outcome, Outcome.goal);
       final r = Scoring.goalReport(sim: sim, shot: shot, streak: 1);
       final labels = r.items.map((i) => i.label).toList();
-      expect(labels, contains('Falso'));
-      expect(labels.any((l) => l.startsWith('Baraj')), isTrue);
+      expect(labels, contains('Curve'));
+      expect(labels.any((l) => l.endsWith('the wall')), isTrue);
     });
 
     test('coşku kazancı sınırlıdır', () {

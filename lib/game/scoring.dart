@@ -26,11 +26,11 @@ class ShotReport {
   String get tier => tierName(streak);
 
   static String tierName(int streak) => switch (streak) {
-        <= 1 => 'ISINDI!',
-        2 => 'ÇİFTE!',
+        <= 1 => 'WARMING UP!',
+        2 => 'DOUBLE!',
         3 => 'HAT-TRICK!',
-        4 => 'DURDURULAMAZ!',
-        _ => 'EFSANE!',
+        4 => 'UNSTOPPABLE!',
+        _ => 'LEGENDARY!',
       };
 }
 
@@ -61,13 +61,13 @@ class Scoring {
     required Shot shot,
     required int streak,
   }) {
-    final items = <ScoreItem>[const ScoreItem('Gol', goal)];
-    if (sim.topCorner) items.add(const ScoreItem('Doksan', topCorner));
-    if (sim.offThePost) items.add(const ScoreItem('Direkten içeri', offThePost));
+    final items = <ScoreItem>[const ScoreItem('Goal', goal)];
+    if (sim.topCorner) items.add(const ScoreItem('Top corner', topCorner));
+    if (sim.offThePost) items.add(const ScoreItem('Off the post', offThePost));
 
     final curve = shot.sideSpin.abs() / ShotFitter.maxSpin;
     if (curve > 0.3) {
-      items.add(ScoreItem('Falso', (curve * maxCurveBonus).round()));
+      items.add(ScoreItem('Curve', (curve * maxCurveBonus).round()));
     }
 
     final setup = sim.setup;
@@ -75,20 +75,20 @@ class Scoring {
       for (final p in sim.trail) {
         if (p.z >= FreeKickSetup.wallDistance) {
           final over = p.y - BallPhysics.radius >= FreeKickSetup.wallHeight - 0.05;
-          items.add(ScoreItem(over ? 'Barajın üstünden' : 'Barajı dolandı', beatTheWall));
+          items.add(ScoreItem(over ? 'Over the wall' : 'Around the wall', beatTheWall));
           break;
         }
       }
     }
-    if (setup.hasGiraffe) items.add(const ScoreItem('Zürafa yenildi', bossBeaten));
-    if (setup.bearKeeper) items.add(const ScoreItem('Ayı yenildi', bossBeaten));
-    if (setup.crocKeeper) items.add(const ScoreItem('Timsah yenildi', bossBeaten));
+    if (setup.hasGiraffe) items.add(const ScoreItem('Giraffe beaten', bossBeaten));
+    if (setup.bearKeeper) items.add(const ScoreItem('Bear beaten', bossBeaten));
+    if (setup.crocKeeper) items.add(const ScoreItem('Crocodile beaten', bossBeaten));
     if (setup.trollKeeper) {
-      items.add(const ScoreItem('Trol yenildi', bossBeaten));
+      items.add(const ScoreItem('Troll beaten', bossBeaten));
     } else if (setup.lizardWall) {
-      items.add(const ScoreItem('Kertenkeleler yenildi', bossBeaten));
+      items.add(const ScoreItem('Lizard men beaten', bossBeaten));
     }
-    if (shot.speed > ShotFitter.speed + 5) items.add(const ScoreItem('Füze şut', rocket));
+    if (shot.speed > ShotFitter.speed + 5) items.add(const ScoreItem('Rocket shot', rocket));
     return ShotReport(items, streak, multiplierFor(streak));
   }
 }
