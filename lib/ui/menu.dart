@@ -216,7 +216,8 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
           _in(7, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             _link('CREDITS', () => _go(_Page.credits)),
             // Seviye seçimi yalnızca geliştirme ve web sürümünde: mağaza sürümünde belgelenmemiş gizli menü olmasın.
-            if (kDebugMode || kIsWeb) ...[
+            // Ekran turu/mağaza görüntüsü alınırken de gizli: görüntüler mağaza sürümüyle birebir aynı olsun.
+            if ((kDebugMode || kIsWeb) && !g.tourMode) ...[
               Text('·', style: uiText(12, color: uiSoft)),
               _link('LEVEL SELECT', () => _go(_Page.admin)),
             ],

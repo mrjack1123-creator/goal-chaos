@@ -172,8 +172,74 @@ class Tour {
     await postPng('_bitti', size, const []);
   }
 
+  /// App Store ekran görüntüleri: 440x956 mantıksal boyut, 3 kat çözünürlük = 1320x2868 (6.9" iPhone).
+  static Future<void> _shots(InkickGame g) async {
+    pixel = 3.0;
+    g.tourMode = true;
+    g.tourFreeze = true;
+    g.tutorialActive = false;
+    await _until(() => g.isLoaded && g.people != null, timeout: 60);
+    await _wait(2);
+    // 1) Ana menü (test etiketi yok: henüz adminJump yapılmadı)
+    g.menuPageRequest.value = 'home';
+    await _gw(g, 1.2);
+    await capture('s1_ana_menu');
+    // 2) Oyun: ilk bölüm, eğitici kart
+    g.closeMenu();
+    g.tutorialActive = true;
+    await _gw(g, 2.2);
+    await capture('s2_bolum_karti');
+    // 3) Çizgi çiziliyor (kart kapandıktan sonra)
+    g.tutorialActive = false;
+    await _step(g, () => g.phase == Phase.aiming && g.clock - g.floorIntroAt > 0.5, maxSeconds: 6);
+    final a = g.ballScreen;
+    final goal = g.camera3d.project(Vec3(g.setup.ballX >= 0 ? -2.4 : 2.4, 1.9, g.setup.distance));
+    final mid = Offset((a.dx + goal.dx) / 2, (a.dy + goal.dy) / 2);
+    final d = goal - a;
+    final len = d.distance;
+    final normal = Offset(-d.dy, d.dx) / len * (len * 0.2);
+    final ctrl = mid + normal;
+    final pts = [for (var i = 0; i <= 48; i++) _bez(a, ctrl, goal, i / 48)];
+    g.stroke.clear();
+    for (var i = 0; i <= 30; i++) {
+      g.stroke.add(pts[i]);
+    }
+    await _gw(g, 0.1);
+    await capture('s3_cizgi_ciziliyor');
+    // 4) Vuruş ve uçuş
+    for (var i = 31; i <= 48; i++) {
+      g.stroke.add(pts[i]);
+    }
+    g.shoot();
+    await _step(g, () => g.phase == Phase.flying, maxSeconds: 4);
+    await _gw(g, 0.35);
+    await capture('s4_top_ucuyor');
+    // 5) Sonuç: gol/kurtarış
+    await _step(g, () => g.phase == Phase.result, maxSeconds: 10);
+    await _gw(g, 0.5);
+    await capture('s5_sonuc');
+    // 6) Şaka kartı (dev top)
+    g.adminJump(16);
+    await _gw(g, 0.6);
+    await capture('s6_saka_karti');
+    // 7) Boss kartı (kertenkele adamlar)
+    g.adminJump(10);
+    await _gw(g, 0.8);
+    await capture('s7_boss');
+    // 8) Trol rehberi (menü)
+    g.openMenu();
+    g.menuPageRequest.value = 'guide';
+    await _gw(g, 1.2);
+    await capture('s8_rehber');
+    await postPng('_bitti', size, const []);
+  }
+
   static Future<void> run(InkickGame game) async {
     try {
+      if (Uri.base.queryParameters['shots'] == '1') {
+        await _shots(game);
+        return;
+      }
       if (Uri.base.queryParameters['video'] == '1') {
         await _video(game);
         return;

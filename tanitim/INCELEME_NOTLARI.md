@@ -12,7 +12,7 @@ Goal Chaos is a single-player free-kick game. The player draws a curve on the sc
 - **Third-party assets** (3D models, font, sounds) are licensed for commercial use and credited in the in-game Credits screen (CC BY 4.0 / CC0 / SIL OFL). All sounds and music were generated in code.
 - **How to test:** Tap PLAY, then draw a curve from the ball toward the goal and release. A short tutorial appears on the first launch. The DAILY CHAOS mode offers six levels that are the same for everyone each day.
 - **Demo video:** A short walkthrough video of the gameplay is attached in the review attachments.
-- Level selection and the bot are development tools and are not present in the store build.
+- There are no hidden or undocumented features. (Developer-only tools are not accessible in the iOS release build.)
 
 ## Red riski kontrolü (gönderimden önce)
 
