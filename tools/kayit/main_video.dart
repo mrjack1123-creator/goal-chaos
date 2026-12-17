@@ -243,7 +243,7 @@ Future<void> run() async {
   await level(5, 'Level 5. Every fifth level is a boss.', read: 3.0);
   await level(12, 'Level 12. The keeper is invisible on purpose.', read: 3.2);
   await level(22, 'Level 22. The picture is mirrored on purpose.', read: 3.2);
-  await level(25, 'Level 25. The last boss.', read: 3.0);
+  await level(25, 'Level 25. The troll boss.', read: 3.0);
   await waitAiming();
   await hold(0.5);
   final root = key.currentContext!.findRenderObject()! as RenderBox;
