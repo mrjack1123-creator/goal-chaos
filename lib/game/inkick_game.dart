@@ -34,6 +34,18 @@ import 'sound.dart';
 
 enum Phase { aiming, runUp, flying, result }
 
+/// Alıştırma sürerken bekleyen normal oyunun durumu.
+class _Run {
+  const _Run({
+    required this.level, required this.attempts, required this.levelGoals, required this.setup, required this.seed,
+    required this.streak, required this.hype, required this.adrenaline, required this.daily, required this.dailyLevel,
+  });
+  final int level, attempts, levelGoals, seed, streak, dailyLevel;
+  final FreeKickSetup setup;
+  final double hype, adrenaline;
+  final bool daily;
+}
+
 /// Deneme sahnesi: çiz → vur → sonuç. Menüler ve bölümler sonraki adımlarda.
 class InkickGame extends FlameGame {
   final _rng = math.Random();
@@ -100,6 +112,16 @@ class InkickGame extends FlameGame {
   /// Günün Trolü koşusu sürüyor mu, kaçıncı bölümde (0'dan).
   bool dailyMode = false;
   int dailyLevel = 0;
+
+  /// Alıştırma (menüdeki PRACTICE): seçilen bölüm sınırsız denenir. Skor, gol sayısı, rekor,
+  /// başarı ve istatistikler değişmez. Normal oyun olduğu yerde bekler ([_paused]).
+  int? practiceLevel;
+  bool get practiceMode => practiceLevel != null;
+  int practiceGoals = 0, practiceShots = 0;
+  _Run? _paused;
+
+  /// Menüde gösterilen normal oyunun bölümü (alıştırma sürerken bekleyen oyununki).
+  int get runLevel => _paused?.level ?? floor;
 
   /// Oyun bitti kartının başlığı ve altyazısı (normal ve günlük koşuda farklı).
   String overTitle = 'GAME OVER!', overSub = '';
@@ -197,6 +219,7 @@ class InkickGame extends FlameGame {
 
   /// Bir deneme hakkını harcar; hak kaldıysa true.
   bool _useAttempt() {
+    if (practiceMode) return true;
     return --attemptsLeft > 0;
   }
 
@@ -388,7 +411,11 @@ class InkickGame extends FlameGame {
   }
 
   void _startShot(Shot shot, bool power) {
-    totalShots++;
+    if (practiceMode) {
+      practiceShots++;
+    } else {
+      totalShots++;
+    }
     if (tutorialActive) {
       tutorialActive = false;
       tutorialSeen = true;
@@ -403,7 +430,7 @@ class InkickGame extends FlameGame {
     goalTime = null;
     phase = Phase.runUp;
     kicker.startRun();
-    shots++;
+    if (!practiceMode) shots++;
   }
 
   void _nextKick({required bool newSpot}) {
@@ -416,7 +443,7 @@ class InkickGame extends FlameGame {
       attemptsLeft = 3;
       levelGoals = 0;
       // Ulaşılan en yüksek bölüm hemen saklanır (şaka rehberi buna göre açılır).
-      if (!dailyMode && floor > bestFloor) {
+      if (!dailyMode && !practiceMode && floor > bestFloor) {
         bestFloor = floor;
         saveProgress();
       }
@@ -425,12 +452,12 @@ class InkickGame extends FlameGame {
       if (boss) {
         bossIntroAt = clock;
         if (!menuOpen) Sound.play(bossIntroSound);
-        showBossHint = setup.trollKeeper
+        showBossHint = practiceMode || (setup.trollKeeper
             ? !trollHintSeen
             : setup.lizardWall
             ? !lizardHintSeen
-            : (setup.crocKeeper ? !crocHintSeen : (setup.bearKeeper ? !bearHintSeen : !giraffeHintSeen));
-        if (showBossHint) {
+            : (setup.crocKeeper ? !crocHintSeen : (setup.bearKeeper ? !bearHintSeen : !giraffeHintSeen)));
+        if (showBossHint && !practiceMode) {
           if (setup.trollKeeper) {
             trollHintSeen = true;
           } else if (setup.lizardWall) {
@@ -554,26 +581,34 @@ class InkickGame extends FlameGame {
       _resultTimer += dt;
       final wait = s.outcome == Outcome.goal ? HypeBanner.duration : 2.2;
       if (_resultTimer > wait) {
-        if (s.outcome == Outcome.goal && levelGoals < setup.goalsNeeded) {
-          // İki top: ilk gol hak harcamaz; aynı pozisyonda ikinci top atılır.
-          _nextKick(newSpot: false);
-        } else if (s.outcome == Outcome.goal) {
-          if (dailyMode) {
-            dailyLevel++;
-            if (dailyLevel >= Tower.dailyLevels) {
-              _dailyFinish(true);
-            } else {
-              _nextKick(newSpot: true);
-            }
-          } else {
-            _nextKick(newSpot: true);
-          }
-        } else if (!_useAttempt()) {
-          _towerOver();
-        } else {
-          _nextKick(newSpot: false);
-        }
+        _afterResult();
       }
+    }
+  }
+
+  /// Sonuç yazısı bitti: sıradaki atış, sıradaki bölüm ya da oyun sonu.
+  void _afterResult() {
+    final goal = pitch.outcome == Outcome.goal;
+    if (goal && levelGoals < setup.goalsNeeded) {
+      // İki top: ilk gol hak harcamaz; aynı pozisyonda ikinci top atılır.
+      _nextKick(newSpot: false);
+    } else if (goal) {
+      if (practiceMode) {
+        _startPracticeLevel();
+      } else if (dailyMode) {
+        dailyLevel++;
+        if (dailyLevel >= Tower.dailyLevels) {
+          _dailyFinish(true);
+        } else {
+          _nextKick(newSpot: true);
+        }
+      } else {
+        _nextKick(newSpot: true);
+      }
+    } else if (!_useAttempt()) {
+      _towerOver();
+    } else {
+      _nextKick(newSpot: false);
     }
   }
 
@@ -615,18 +650,24 @@ class InkickGame extends FlameGame {
     if (s.outcome == Outcome.goal) {
       Sound.play('net');
       Sound.play('cheer', volume: 0.6 + 0.4 * math.min(1, crowdEnergy));
-      goals++;
       levelGoals++;
       _wallStreak = _saveStreak = 0;
-      totalGoals++;
-      _checkUnlock();
+      if (practiceMode) {
+        practiceGoals++;
+      } else {
+        goals++;
+        totalGoals++;
+        _checkUnlock();
+      }
       streak++;
       goalTime = s.time;
       _goalAchievements(s);
       final report = Scoring.goalReport(sim: s, shot: _lastShot!, streak: streak);
-      score += report.total;
-      if (score > bestScore) bestScore = score;
-      saveProgress();
+      if (!practiceMode) {
+        score += report.total;
+        if (score > bestScore) bestScore = score;
+        saveProgress();
+      }
       final before = hype;
       hype = math.min(1, hype + Scoring.hypeGain(report.total));
       // Güzel gol → daha çılgın tribün.
@@ -649,7 +690,7 @@ class InkickGame extends FlameGame {
 
   /// Başarıyı açar (yalnızca gerçek oyunda): kısa bir bildirim gösterir ve kaydeder.
   void _unlock(String id) {
-    if (achievements.contains(id)) return;
+    if (practiceMode || achievements.contains(id)) return;
     final a = achievementList.where((e) => e.id == id);
     if (a.isEmpty) return;
     achievements.add(id);
@@ -661,6 +702,7 @@ class InkickGame extends FlameGame {
 
   /// Gol sonrası başarı ve istatistik denetimi.
   void _goalAchievements(FlightSim s) {
+    if (practiceMode) return;
     if (streak > bestStreak) bestStreak = streak;
     if (s.topCorner) topCorners++;
     _unlock('ilk_gol');
@@ -686,8 +728,79 @@ class InkickGame extends FlameGame {
 
   // ---- Günün Trolü
 
+  // ---- Alıştırma
+
+  /// Menüdeki PRACTICE sayfasından: [level]. bölümü (şakası ya da boss'u ile) başlatır.
+  void startPractice(int level) {
+    if (!practiceMode) {
+      _settleShot();
+      _paused = _Run(
+        level: floor, attempts: attemptsLeft, levelGoals: levelGoals, setup: setup, seed: _runSeed,
+        streak: streak, hype: hype, adrenaline: adrenaline, daily: dailyMode, dailyLevel: dailyLevel,
+      );
+    }
+    practiceLevel = level;
+    practiceGoals = practiceShots = 0;
+    dailyMode = false;
+    streak = 0;
+    hype = adrenaline = 0;
+    banner.hide();
+    _startPracticeLevel();
+    closeMenu();
+  }
+
+  /// Seçilen bölümü yeni bir pozisyonla kurar.
+  void _startPracticeLevel() {
+    spot = practiceLevel! - 2;
+    _nextKick(newSpot: true);
+  }
+
+  /// Menüdeki PLAY: alıştırma sürüyorsa biter, normal oyun kaldığı yerden devam eder.
+  void play() {
+    final run = _paused;
+    if (run != null) {
+      _endPractice();
+      spot = run.level - 1;
+      attemptsLeft = run.attempts;
+      levelGoals = run.levelGoals;
+      setup = run.setup;
+      _runSeed = run.seed;
+      streak = run.streak;
+      hype = run.hype;
+      adrenaline = run.adrenaline;
+      dailyMode = run.daily;
+      dailyLevel = run.dailyLevel;
+      camera3d = Camera.forSetup(setup, size.x, size.y);
+      _nextKick(newSpot: false);
+    }
+    closeMenu();
+  }
+
+  void _endPractice() {
+    practiceLevel = null;
+    _paused = null;
+    banner.hide();
+  }
+
+  /// Menü atış sırasında açıldıysa o atışın sonucu önce işlenir (yarım atış boşa gitmez, hak da kazandırmaz).
+  void _settleShot() {
+    if (phase == Phase.aiming) return;
+    if (_pendingShot != null) {
+      pitch.kick(_pendingShot!);
+      _pendingShot = null;
+    }
+    while (pitch.outcome == null) {
+      pitch.advance(0.05);
+    }
+    if (phase != Phase.result) _onOutcome(pitch);
+    _afterResult();
+    _openMenuAt = null;
+    towerOverAt = -10;
+  }
+
   /// Günün Trolü koşusunu başlatır (menüden).
   void startDaily() {
+    _endPractice();
     dailyMode = true;
     dailyLevel = 0;
     spot = -1;
@@ -1417,6 +1530,8 @@ class Hud extends Component with HasGameReference<InkickGame> {
       _plate(canvas, s, s.y * 0.30, 'NICE!', 'The ball goes where you draw. Bend the line to add curve.', a);
       return;
     }
+    // Şaka ya da boss kartı ekrandayken beklenir: yazılar üst üste binmesin.
+    if (game.clock - game.floorIntroAt < 3.6 || (game.bossKick && game.clock - game.bossIntroAt < 4.4)) return;
     if (!game.tutorialActive || game.menuOpen || game.phase != Phase.aiming || game.stroke.isNotEmpty) return;
     final ball = game.ballScreen / k;
     final goal = game.camera3d.project(Vec3(game.setup.goalX, 1.3, game.setup.distance)) / k;
@@ -1531,8 +1646,9 @@ class Hud extends Component with HasGameReference<InkickGame> {
   void _renderUi(Canvas canvas, Vector2 s) {
 
     // Sağ üst: puan ve gol / atış.
-    final scoreText = '${game.score}';
-    final sub = 'GOALS ${game.goals}/${game.shots}';
+    final practice = game.practiceMode;
+    final scoreText = practice ? 'PRACTICE' : '${game.score}';
+    final sub = practice ? '${game.practiceGoals}/${game.practiceShots}' : 'GOALS ${game.goals}/${game.shots}';
     final sw = _score.getLineMetrics(scoreText).width + _small.getLineMetrics(sub).width + 14;
     final scoreRect = Rect.fromLTWH(s.x - sw - 40, 14, sw + 28, 36);
     _pill(canvas, scoreRect);
@@ -1545,10 +1661,11 @@ class Hud extends Component with HasGameReference<InkickGame> {
     {
       final floorText = 'LEVEL ${game.floor}';
       final fw = _score.getLineMetrics(floorText).width;
-      final r = Rect.fromLTWH(s.x - fw - 86, 58, fw + 74, 30);
+      final r = Rect.fromLTWH(s.x - fw - (practice ? 36 : 86), 58, fw + (practice ? 24 : 74), 30);
       _pill(canvas, r);
       _score.render(canvas, floorText, Vector2(r.left + 12, r.center.dy), anchor: Anchor.centerLeft);
-      for (var i = 0; i < 3; i++) {
+      // Alıştırmada deneme hakkı sınırsızdır: noktalar hep dolu değil, hiç çizilmez.
+      for (var i = 0; i < (practice ? 0 : 3); i++) {
         final on = i < game.attemptsLeft;
         canvas.drawCircle(Offset(r.right - 46 + i * 15, r.center.dy), 5,
             Paint()..color = on ? const Color(0xFFFFD23F) : const Color(0x55FFFFFF));

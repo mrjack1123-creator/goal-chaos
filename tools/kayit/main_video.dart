@@ -124,14 +124,29 @@ Future<void> hold(double s) async {
 /// Üstünde [label] yazan düğmeye gerçek dokunuş gönderir.
 Future<void> tap(String label) async {
   RenderBox? found;
+  Element? at;
   void visit(Element e) {
     final x = e.widget;
-    if (found == null && x is Text && x.data == label) found = e.renderObject as RenderBox?;
+    if (found == null && x is Text && x.data == label) {
+      found = e.renderObject as RenderBox?;
+      at = e;
+    }
     if (found == null) e.visitChildren(visit);
   }
   (key.currentContext! as Element).visitChildren(visit);
   final r = found;
   if (r == null) return send('HATA_$label', [0]);
+  // Listede aşağıdaysa kaydırılır.
+  final scroll = Scrollable.maybeOf(at!);
+  if (scroll != null) {
+    final from = scroll.position.pixels;
+    await scroll.position.ensureVisible(r, alignment: 0.4);
+    final to = scroll.position.pixels;
+    for (var i = 1; i <= 18 && to != from; i++) {
+      scroll.position.jumpTo(from + (to - from) * Curves.easeInOut.transform(i / 18));
+      await grab();
+    }
+  }
   await tapAt(r.localToGlobal(r.size.center(Offset.zero)));
 }
 
@@ -209,17 +224,27 @@ Future<bool> shoot({bool wantGoal = true}) async {
   return game.pitch.outcome == Outcome.goal;
 }
 
-/// [level]. bölüme geçirir: gol sonrası sayaç ilerler; arada oynanan bölümler videoda yoktur.
-Future<void> level(int level, String caption, {double read = 2.2}) async {
-  game.spot = level - 2;
+/// Sıradaki bölüm: kartı gösterir, gol olana dek vurur.
+Future<void> next(String caption, {double read = 2.2}) async {
   await waitAiming();
   mark('c', caption);
   await hold(read);
   for (var i = 0; i < 3; i++) {
     if (await shoot()) return;
     await waitAiming();
-    if (game.floor != level) return;
   }
+}
+
+/// Menüden PRACTICE açar ve [name] satırına dokunur.
+Future<void> practice(String name, String caption, {double read = 3.0}) async {
+  final root = key.currentContext!.findRenderObject()! as RenderBox;
+  mark('c', 'Practice. Every boss and twist is open from the start.');
+  await tapAt(root.localToGlobal(const Offset(w / 2, 36)));
+  await hold(0.9);
+  await tap('PRACTICE');
+  await hold(0.9);
+  await tap(name);
+  await next(caption, read: read);
 }
 
 Future<void> run() async {
@@ -238,12 +263,12 @@ Future<void> run() async {
     if (await shoot()) break;
     await waitAiming();
   }
-  await level(2, 'Level 2. More bend means more curve.', read: 0.8);
-  await level(3, 'Level 3. The first twist, announced on a card.', read: 3.4);
-  await level(5, 'Level 5. Every fifth level is a boss.', read: 3.0);
-  await level(12, 'Level 12. The keeper is invisible on purpose.', read: 3.2);
-  await level(22, 'Level 22. The picture is mirrored on purpose.', read: 3.2);
-  await level(25, 'Level 25. The troll boss.', read: 3.0);
+  await next('Level 2. More bend means more curve.', read: 0.8);
+  await next('Level 3. The first twist, announced on a card.', read: 3.4);
+  await practice('GIRAFFE', 'The giraffe boss.');
+  await practice('INVISIBLE KEEPER', 'The keeper is invisible on purpose.');
+  await practice('MIRROR SCREEN', 'The picture is mirrored on purpose.');
+  await practice('TROLL', 'The troll boss.');
   await waitAiming();
   await hold(0.5);
   final root = key.currentContext!.findRenderObject()! as RenderBox;
@@ -251,7 +276,7 @@ Future<void> run() async {
   await tapAt(root.localToGlobal(const Offset(w / 2, 32)));
   await hold(1.6);
   for (final (b, c) in const [
-    ('CHAOS GUIDE', 'Chaos Guide lists every twist and boss you reached.'),
+    ('CHAOS GUIDE', 'Chaos Guide describes every boss and twist.'),
     ('BALLS', 'Balls unlock by scoring goals. Looks only.'),
     ('PROFILE', 'Profile shows statistics and achievements.'),
     ('HOW TO PLAY', 'How to Play.'),

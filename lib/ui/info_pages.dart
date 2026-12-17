@@ -52,13 +52,13 @@ class HowToPage extends StatelessWidget {
   }
 }
 
-/// TROL REHBERİ: boss'lar ve şakalar; ulaşılan en yüksek kata göre açılır.
+/// CHAOS GUIDE: bütün boss'lar ve şakalar, ilk görüldükleri bölümle. Hepsi baştan açıktır.
 class GuidePage extends StatelessWidget {
   final InkickGame game;
   final VoidCallback onBack;
   const GuidePage({super.key, required this.game, required this.onBack});
 
-  static const _bossHints = {
+  static const bossHints = {
     5: 'Stands alone in the wall; its long neck blocks shots over the top.',
     10: 'They jump very high; when they jump, the gap beneath opens.',
     15: 'Lies on the ground and stops low shots. The top corners are open.',
@@ -68,45 +68,82 @@ class GuidePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final best = game.bestFloor;
-    Widget row(int floor, String title, String hint, {Color border = const Color(0x55FFFFFF)}) {
-      final open = best >= floor;
-      return UiCard(
-        border: border,
-        child: Row(children: [
-          Container(
-            width: 44,
-            alignment: Alignment.center,
-            child: Text('$floor', style: uiText(22, color: open ? uiGold : uiSoft, w: FontWeight.w900, italic: true)),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(open ? title : '???', style: uiText(15, color: open ? const Color(0xFFFFFFFF) : uiSoft, spacing: 0.8)),
-              const SizedBox(height: 2),
-              Text(open ? hint : 'Unlocks at level $floor',
-                  style: uiText(12, w: FontWeight.w600, color: open ? const Color(0xFFE6EAF5) : uiRed).copyWith(shadows: const [])),
-            ]),
-          ),
-        ]),
-      );
-    }
-
     return UiPage(
       title: 'CHAOS GUIDE',
-      subtitle: 'Twists and bosses unlock as you clear levels.\nYour best level: $best',
+      subtitle: 'The number is the level where each one first appears.\nYour best level: ${game.bestFloor}',
       onBack: onBack,
       child: Column(children: [
         Align(alignment: Alignment.centerLeft, child: Text('BOSSES', style: uiText(13, color: uiGold, spacing: 3))),
         const SizedBox(height: 6),
-        for (final e in InkickGame.bossNames.entries) row(e.key, e.value, _bossHints[e.key]!, border: uiGold),
+        for (final e in InkickGame.bossNames.entries) _LevelRow(e.key, e.value, bossHints[e.key]!, border: uiGold),
         const SizedBox(height: 6),
         Align(alignment: Alignment.centerLeft, child: Text('TWISTS', style: uiText(13, color: uiGold, spacing: 3))),
         const SizedBox(height: 6),
-        for (final e in InkickGame.prankIntro.entries) row(e.key, e.value.title, e.value.hint),
+        for (final e in InkickGame.prankIntro.entries) _LevelRow(e.key, e.value.title, e.value.hint),
       ]),
     );
   }
+}
+
+/// Rehber ve alıştırma satırı: bölüm numarası, ad, açıklama. [onTap] varsa dokununca oynanır.
+class _LevelRow extends StatelessWidget {
+  final int level;
+  final String title, hint;
+  final Color border;
+  final VoidCallback? onTap;
+  const _LevelRow(this.level, this.title, this.hint, {this.border = const Color(0x55FFFFFF), this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: UiCard(
+          border: border,
+          child: Row(children: [
+            Container(
+              width: 44,
+              alignment: Alignment.center,
+              child: Text('$level', style: uiText(22, color: uiGold, w: FontWeight.w900, italic: true)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: uiText(15, spacing: 0.8)),
+                const SizedBox(height: 2),
+                Text(hint, style: uiText(12, w: FontWeight.w600, color: const Color(0xFFE6EAF5)).copyWith(shadows: const [])),
+              ]),
+            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 8),
+              Text('PLAY', style: uiText(14, color: uiTeal, italic: true, spacing: 1)),
+            ],
+          ]),
+        ),
+      );
+}
+
+/// PRACTICE: her oyuncuya ilk açılıştan beri açık. Seçilen şaka ya da boss hemen oynanır.
+class PracticePage extends StatelessWidget {
+  final InkickGame game;
+  final VoidCallback onBack;
+  const PracticePage({super.key, required this.game, required this.onBack});
+
+  @override
+  Widget build(BuildContext context) => UiPage(
+        title: 'PRACTICE',
+        subtitle: 'Try any boss or twist with unlimited shots.\nGoals here do not count toward score, balls or achievements.',
+        onBack: onBack,
+        child: Column(children: [
+          Align(alignment: Alignment.centerLeft, child: Text('BOSSES', style: uiText(13, color: uiGold, spacing: 3))),
+          const SizedBox(height: 6),
+          for (final e in InkickGame.bossNames.entries)
+            _LevelRow(e.key, e.value, GuidePage.bossHints[e.key]!, border: uiGold, onTap: () => game.startPractice(e.key)),
+          const SizedBox(height: 6),
+          Align(alignment: Alignment.centerLeft, child: Text('TWISTS', style: uiText(13, color: uiGold, spacing: 3))),
+          const SizedBox(height: 6),
+          for (final e in InkickGame.prankIntro.entries)
+            _LevelRow(e.key, e.value.title, e.value.hint, onTap: () => game.startPractice(e.key)),
+        ]),
+      );
 }
 
 /// EMEĞİ GEÇENLER: metin `EMEGI_GECENLER.md` dosyasının "Ekrana girecek metin" bölümünden okunur;
@@ -224,7 +261,7 @@ class ProfilePage extends StatelessWidget {
       subtitle: '${g.achievements.length} / ${achievementList.length} achievements unlocked',
       onBack: onBack,
       child: Column(children: [
-        Row(children: [_stat('TOTAL GOALS', '${g.totalGoals}'), _stat('SHOTS', '${g.totalShots}'), _stat('ACCURACY', '%$hit')]),
+        Row(children: [_stat('TOTAL GOALS', '${g.totalGoals}'), _stat('SHOTS', '${g.totalShots}'), _stat('ACCURACY', '$hit%')]),
         Row(children: [_stat('BEST STREAK', '${g.bestStreak}'), _stat('TOP CORNERS', '${g.topCorners}'), _stat('BEST LEVEL', '${g.bestFloor}')]),
         Row(children: [
           _stat('BEST SCORE', '${g.bestScore}'),

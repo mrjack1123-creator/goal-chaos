@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-enum Glyph { ball, bolt, help, sound, soundOff, tower, star, book, back, test }
+enum Glyph { ball, bolt, help, sound, soundOff, tower, star, book, back, target }
 
 /// Menü simgeleri: yazı tipi ya da resim yok, hepsi kodla çizilir.
 class GlyphIcon extends StatelessWidget {
@@ -113,11 +113,12 @@ class _GlyphPainter extends CustomPainter {
         poly([p(0.94, 0.2), p(0.52, 0.28), p(0.52, 0.88), p(0.94, 0.8)]);
       case Glyph.back:
         poly([p(0.62, 0.15), p(0.2, 0.5), p(0.62, 0.85), p(0.62, 0.65), p(0.9, 0.65), p(0.9, 0.35), p(0.62, 0.35)]);
-      case Glyph.test:
-        // Dişli yerine basit anahtar: daire + sap.
-        c.drawCircle(p(0.36, 0.36), u * 0.26, fill);
-        c.drawCircle(p(0.36, 0.36), u * 0.26, line);
-        poly([p(0.5, 0.52), p(0.58, 0.44), p(0.94, 0.8), p(0.82, 0.92)]);
+      case Glyph.target:
+        // Hedef tahtası: iç içe üç daire.
+        c.drawCircle(p(0.5, 0.5), u * 0.42, fill);
+        c.drawCircle(p(0.5, 0.5), u * 0.42, line);
+        c.drawCircle(p(0.5, 0.5), u * 0.24, line);
+        c.drawCircle(p(0.5, 0.5), u * 0.07, line);
     }
   }
 

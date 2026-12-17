@@ -13,7 +13,7 @@ import 'info_pages.dart';
 import 'menu_art.dart';
 import 'ui_kit.dart';
 
-enum _Page { home, balls, howTo, guide, credits, profile }
+enum _Page { home, balls, howTo, guide, credits, profile, practice }
 
 /// Ana menü: yayın grafiği havasında. Üstte istatistikler, ortada logo, altta büyük OYNA düğmesi
 /// ve renkli karolar. Sahne arkada yaşamaya devam eder.
@@ -62,6 +62,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
       _Page.howTo => HowToPage(onBack: _home),
       _Page.guide => GuidePage(game: g, onBack: _home),
       _Page.credits => CreditsPage(onBack: _home),
+      _Page.practice => PracticePage(game: g, onBack: _home),
       _Page.profile => ProfilePage(game: g, onBack: _home),
     };
     return Stack(children: [
@@ -108,7 +109,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
 
   Widget _homePage() {
     final inProgress = g.shots > 0;
-    final playSub = inProgress ? 'LEVEL ${g.floor}' : (g.bestFloor > 1 ? 'BEST: LEVEL ${g.bestFloor}' : 'READY?');
+    final playSub = inProgress ? 'LEVEL ${g.runLevel}' : (g.bestFloor > 1 ? 'BEST: LEVEL ${g.bestFloor}' : 'READY?');
     return LayoutBuilder(builder: (context, c) {
       final tight = c.maxHeight < 640;
       return Column(
@@ -150,19 +151,32 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
             height: tight ? 76 : 92,
             fontSize: tight ? 40 : 48,
             animate: true,
-            onTap: g.closeMenu,
+            onTap: g.play,
           )),
           SizedBox(height: tight ? 10 : 14),
-          _in(4, MenuTile(
-            label: 'DAILY CHAOS',
-            caption: g.dailyPlayedToday
-                ? 'TODAY ${g.dailyBestToday}/${Tower.dailyLevels} · STREAK ${g.dailyStreakShown} DAYS'
-                : 'NEW TWISTS EVERY DAY · STREAK ${g.dailyStreakShown} DAYS',
-            glyph: Glyph.bolt,
-            color: const Color(0xFFD9541E),
-            height: tight ? 62 : 74,
-            onTap: g.startDaily,
-          )),
+          _in(4, Row(children: [
+            Expanded(
+              child: MenuTile(
+                label: 'DAILY CHAOS',
+                caption: g.dailyPlayedToday ? 'TODAY ${g.dailyBestToday}/${Tower.dailyLevels}' : 'NEW EVERY DAY',
+                glyph: Glyph.bolt,
+                color: const Color(0xFFD9541E),
+                height: tight ? 70 : 84,
+                onTap: g.startDaily,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: MenuTile(
+                label: 'PRACTICE',
+                caption: 'ANY TWIST OR BOSS',
+                glyph: Glyph.target,
+                color: const Color(0xFF2E9E4F),
+                height: tight ? 70 : 84,
+                onTap: () => _go(_Page.practice),
+              ),
+            ),
+          ])),
           const SizedBox(height: 10),
           _in(5, Row(children: [
             Expanded(child: MenuTile(label: 'BALLS', caption: '${g.ballsOpen}/${BallDesign.all.length} UNLOCKED', glyph: Glyph.ball, color: uiTeal, onTap: () => _go(_Page.balls), height: tight ? 70 : 84)),
