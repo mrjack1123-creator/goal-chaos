@@ -330,39 +330,6 @@ class _MenuTileState extends State<MenuTile> {
   }
 }
 
-/// Küçük seçilebilir etiket (test menüsünde kat ve şaka seçimi).
-class UiChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final Color color;
-  final VoidCallback onTap;
-  final double? width;
-  const UiChip({super.key, required this.label, required this.onTap, this.selected = false, this.color = uiPurple, this.width});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: CustomPaint(
-        painter: SkewPainter(
-          top: selected ? const Color(0xFFFFE680) : _mix(color, const Color(0xFFFFFFFF), 0.18),
-          bottom: selected ? uiGold : _mix(color, const Color(0xFF000000), 0.2),
-          skew: 8,
-          depth: 3,
-        ),
-        child: Container(
-          width: width,
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 11),
-          alignment: width != null ? Alignment.center : null,
-          child: Text(label,
-              textAlign: TextAlign.center,
-              style: uiText(14, color: selected ? uiInk : const Color(0xFFFFFFFF), w: FontWeight.w700, shadow: false, spacing: 0.4)),
-        ),
-      ),
-    );
-  }
-}
-
 /// Alt sayfa başlığı: eğik altın plaka + ad.
 class UiHeader extends StatelessWidget {
   final String title;

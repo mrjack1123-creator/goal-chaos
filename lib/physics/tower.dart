@@ -59,7 +59,7 @@ class Tower {
     }
     final all = [...Prank.values]..shuffle(math.Random(day * 131 + level));
     final picked = _pick(all, 2);
-    return setupFor(_dailyFloors[level], rng, testPranks: picked);
+    return setupFor(_dailyFloors[level], rng, pranks: picked);
   }
 
   /// Tek başına bile zorlayan şakalar; ikisi aynı katta birleşmez.
@@ -96,8 +96,8 @@ class Tower {
   }
 
   /// [floor] katının pozisyonunu kurar (top yeri, mesafe, baraj, boss).
-  /// [testPranks] verilirse (test menüsü) katın kendi şakaları yerine onlar kullanılır.
-  static FreeKickSetup setupFor(int floor, math.Random rng, {int runSeed = 1, Set<Prank>? testPranks}) {
+  /// [pranks] verilirse (Daily Chaos) katın kendi şakaları yerine onlar kullanılır.
+  static FreeKickSetup setupFor(int floor, math.Random rng, {int runSeed = 1, Set<Prank>? pranks}) {
     final spot = floor - 1;
     final boss = isBoss(floor);
     // Boss sırası (tasarım 4.6): zürafa, kertenkeleler, timsah, ayı, trol (kertenkele barajıyla).
@@ -119,7 +119,7 @@ class Tower {
       croc: croc,
       lizards: lizards,
       troll: troll,
-      pranks: boss ? const {} : (testPranks ?? pranksFor(floor, runSeed)),
+      pranks: boss ? const {} : (pranks ?? pranksFor(floor, runSeed)),
     );
   }
 

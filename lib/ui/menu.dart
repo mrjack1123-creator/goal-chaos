@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../game/inkick_game.dart';
@@ -9,13 +8,12 @@ import '../game/sound.dart';
 import '../physics/vec3.dart';
 import '../game/achievements.dart';
 import '../physics/tower.dart';
-import 'admin_menu.dart';
 import 'glyphs.dart';
 import 'info_pages.dart';
 import 'menu_art.dart';
 import 'ui_kit.dart';
 
-enum _Page { home, balls, howTo, guide, credits, admin, profile }
+enum _Page { home, balls, howTo, guide, credits, profile }
 
 /// Ana menü: yayın grafiği havasında. Üstte istatistikler, ortada logo, altta büyük OYNA düğmesi
 /// ve renkli karolar. Sahne arkada yaşamaya devam eder.
@@ -40,27 +38,7 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
   }
 
   @override
-  void initState() {
-    super.initState();
-    g.menuPageRequest.addListener(_onPageRequest);
-  }
-
-  /// Ekran turu menü sayfasını değiştirir.
-  void _onPageRequest() {
-    final name = g.menuPageRequest.value;
-    if (name == null) return;
-    final page = _Page.values.where((p) => p.name == name);
-    if (page.isEmpty) return;
-    if (page.first == _Page.home) {
-      _home();
-    } else {
-      _go(page.first);
-    }
-  }
-
-  @override
   void dispose() {
-    g.menuPageRequest.removeListener(_onPageRequest);
     _enter.dispose();
     super.dispose();
   }
@@ -84,7 +62,6 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
       _Page.howTo => HowToPage(onBack: _home),
       _Page.guide => GuidePage(game: g, onBack: _home),
       _Page.credits => CreditsPage(onBack: _home),
-      _Page.admin => AdminPage(game: g, onBack: _home),
       _Page.profile => ProfilePage(game: g, onBack: _home),
     };
     return Stack(children: [
@@ -165,11 +142,6 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
           _in(2, const ModeTag('CHAOS MODE')),
           const SizedBox(height: 2),
           _in(1, Center(child: InkickLogo(width: math.min(c.maxWidth - 40, 300)))),
-          if (g.testMode)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text('LEVEL SELECT · LEVEL ${g.floor}', style: uiText(13, color: uiRed, spacing: 2, w: FontWeight.w700)),
-            ),
           const Spacer(flex: 3),
           _in(3, SkewButton(
             label: inProgress ? 'CONTINUE' : 'PLAY',
@@ -215,12 +187,6 @@ class _MainMenuState extends State<MainMenu> with SingleTickerProviderStateMixin
           const Spacer(),
           _in(7, Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             _link('CREDITS', () => _go(_Page.credits)),
-            // Seviye seçimi yalnızca geliştirme ve web sürümünde: mağaza sürümünde belgelenmemiş gizli menü olmasın.
-            // Ekran turu/mağaza görüntüsü alınırken de gizli: görüntüler mağaza sürümüyle birebir aynı olsun.
-            if ((kDebugMode || kIsWeb) && !g.tourMode) ...[
-              Text('·', style: uiText(12, color: uiSoft)),
-              _link('LEVEL SELECT', () => _go(_Page.admin)),
-            ],
           ])),
           Text('v1.0.0', style: uiText(11, color: const Color(0xAAB9C2D8), spacing: 1, shadow: false)),
           const SizedBox(height: 10),

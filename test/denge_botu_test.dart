@@ -12,7 +12,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:inkick/physics/auto_player.dart';
+import 'auto_player.dart';
 import 'package:inkick/physics/free_kick.dart';
 import 'package:inkick/physics/tower.dart';
 

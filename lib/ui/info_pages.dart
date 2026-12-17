@@ -17,8 +17,8 @@ class HowToPage extends StatelessWidget {
     ('2', 'ADD CURVE', 'The more you bend the line, the more the ball curves in the air. Bend it around the wall!'),
     ('3', 'RAISE IT', 'The higher your line ends on screen, the higher the ball flies. Draw upward to clear the wall.'),
     ('4', 'ADVANCE', 'Every goal takes you to the next level. You get 3 tries per level; miss all three and the game is over.'),
-    ('5', 'EXPECT CHAOS', 'A card at the start of each level announces its twist. A boss appears every five levels!'),
-    ('6', 'ADRENALINE', 'Great goals fill the adrenaline bar. When it is full, your next shot is much harder.'),
+    ('5', 'EXPECT CHAOS', 'From level 3, most levels have a twist, shown on a card before you shoot. Every fifth level is a boss level instead.'),
+    ('6', 'ADRENALINE', 'Great goals fill the adrenaline bar. When it is full, your next shot is much faster.'),
   ];
 
   @override

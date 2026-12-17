@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import 'ui_kit.dart';
@@ -7,7 +8,10 @@ import 'ui_kit.dart';
 /// Oyun (3B modeller, dokular) hazırlanırken gösterilen açılış ekranı.
 /// Eskiden bu sürede düz mavi ekran görünüyordu.
 class LoadingScreen extends StatefulWidget {
-  const LoadingScreen({super.key});
+  /// Yükleme başarısız olduysa true: ipucu yerine "TRY AGAIN" çıkar.
+  final ValueListenable<bool> failed;
+  final VoidCallback onRetry;
+  const LoadingScreen({super.key, required this.failed, required this.onRetry});
 
   @override
   State<LoadingScreen> createState() => _LoadingScreenState();
@@ -40,7 +44,8 @@ class _LoadingScreenState extends State<LoadingScreen> with SingleTickerProvider
             Stack(children: [
               Text('GOAL CHAOS',
                   style: TextStyle(
-                    fontSize: 48,
+                    fontFamily: 'Barlow',
+                    fontSize: 48 * 1.12, // uiText ile aynı ölçek
                     fontWeight: FontWeight.w900,
                     fontStyle: FontStyle.italic,
                     letterSpacing: 2,
@@ -80,7 +85,16 @@ class _LoadingScreenState extends State<LoadingScreen> with SingleTickerProvider
               ),
             ),
             const SizedBox(height: 18),
-            Text('Preparing the stadium…', style: uiText(14, color: uiSoft, spacing: 1)),
+            ValueListenableBuilder<bool>(
+              valueListenable: widget.failed,
+              builder: (context, failed, _) => failed
+                  ? Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('The stadium could not be loaded.', style: uiText(15, color: uiSoft)),
+                      const SizedBox(height: 16),
+                      SizedBox(width: 220, child: UiButton(label: 'TRY AGAIN', color: uiTeal, small: true, onTap: widget.onRetry)),
+                    ])
+                  : Text('Preparing the stadium…', style: uiText(14, color: uiSoft, spacing: 1)),
+            ),
           ],
         ),
       ),

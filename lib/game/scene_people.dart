@@ -284,7 +284,7 @@ class ScenePeople {
   final Map<int, fs.Texture2D> _ballTex = {};
   fs.PhysicallyBasedMaterial? _ballMat;
 
-  /// Boss zürafa (hazır model, CC BY 4.0). Yüklenemezse null: eski çizim kullanılır.
+  /// Boss zürafa (hazır model, CC BY 4.0).
   _Giraffe? _giraffe;
   bool _giraffeShown = false;
 
@@ -350,7 +350,7 @@ class ScenePeople {
 
   ScenePeople._(this._base, this._hairs);
 
-  /// Modeli ve saçları yükler. Bu cihazda 3B çizim yoksa hata verir (oyun eski çizime döner).
+  /// Bütün 3B modelleri yükler. Biri bile yüklenemezse hata verir: oyun yarım çizimle açılmaz.
   static Future<ScenePeople> load() async {
     await fs.Scene.initializeStaticResources();
     final base = await fs.loadScene('assets/models/player_male.glb');
@@ -360,48 +360,28 @@ class ScenePeople {
     ];
     final sp = ScenePeople._(base, hairs);
     sp._initBallAndPosts();
-    try {
-      final g = _Giraffe(await fs.loadScene('assets/models/animals/giraffe.glb'));
-      sp.scene.add(g.holder);
-      sp._giraffe = g;
-    } catch (_) {
-      // Zürafa modeli yoksa boss eski çizimle görünür.
-    }
-    try {
-      final bm = await fs.loadScene('assets/models/animals/bear.glb');
-      _brighten(bm, 1.8); // koyu tüyler kale arkasında kayboluyordu
-      final b = _Person(bm, names: _bearNames);
-      b.holder.visible = false;
-      sp.scene.add(b.holder);
-      sp._bear = b;
-    } catch (_) {
-      // Ayı modeli yoksa ayı kaleci eski çizimle (iri insan) görünür.
-    }
-    try {
-      final tm = await fs.loadScene('assets/models/animals/troll.glb');
-      _brighten(tm, 1.5);
-      final t = _Person(tm, names: _trollNames);
-      t.holder.visible = false;
-      sp.scene.add(t.holder);
-      sp._troll = t;
-    } catch (_) {
-      // Trol modeli yoksa trol kaleci eski çizimle (dev insan) görünür.
-    }
-    try {
-      sp._lizardBase = await fs.loadScene('assets/models/animals/lizardman.glb');
-    } catch (_) {
-      // Kertenkele modeli yoksa baraj eski çizimle (iri insanlar) görünür.
-    }
-    try {
-      final cm = await fs.loadScene('assets/models/animals/alligator.glb');
-      _brighten(cm, 1.25);
-      final c = _Croc(cm);
-      c.holder.visible = false;
-      sp.scene.add(c.holder);
-      sp._croc = c;
-    } catch (_) {
-      // Timsah modeli yoksa kemikleri basit kapsüllerle çizilir.
-    }
+    final g = _Giraffe(await fs.loadScene('assets/models/animals/giraffe.glb'));
+    sp.scene.add(g.holder);
+    sp._giraffe = g;
+    final bm = await fs.loadScene('assets/models/animals/bear.glb');
+    _brighten(bm, 1.8); // koyu tüyler kale arkasında kayboluyordu
+    final b = _Person(bm, names: _bearNames);
+    b.holder.visible = false;
+    sp.scene.add(b.holder);
+    sp._bear = b;
+    final tm = await fs.loadScene('assets/models/animals/troll.glb');
+    _brighten(tm, 1.5);
+    final t = _Person(tm, names: _trollNames);
+    t.holder.visible = false;
+    sp.scene.add(t.holder);
+    sp._troll = t;
+    sp._lizardBase = await fs.loadScene('assets/models/animals/lizardman.glb');
+    final cm = await fs.loadScene('assets/models/animals/alligator.glb');
+    _brighten(cm, 1.25);
+    final c = _Croc(cm);
+    c.holder.visible = false;
+    sp.scene.add(c.holder);
+    sp._croc = c;
     return sp;
   }
 
@@ -453,7 +433,7 @@ class ScenePeople {
   }
 
   /// [slot] (ör. 'kicker', 'keeper', 'wall2') için [look] görünüşlü kişiyi hazırlar.
-  /// Doku arka planda üretilir; hazır olana dek [has] false döner (eski çizim kullanılır).
+  /// Doku arka planda üretilir; hazır olana dek önceki görünüş kalır.
   /// [number] formanın sırt numarası.
   Future<void> prepare(String slot, Look look, {int texSize = 512, int? number}) async {
     final key = '${_lookKey(look)}-$number';
@@ -461,7 +441,7 @@ class ScenePeople {
     if (p != null && p.lookKey == key) return;
     p ??= _slots[slot] = _newPerson();
     p.lookKey = key;
-    p.ready = false;
+    // Daha önce hazırsa yeni doku bitene dek eski görünüşü kalır (kişi kaybolmaz).
     final light = look.skin.computeLuminance() > 0.33;
     final (px, size) = await KitTexture.build(look.kit, look.boots,
         skinAsset: light ? 'assets/models/skin_male_light.png' : 'assets/models/skin_male_dark.png',

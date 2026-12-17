@@ -1,9 +1,7 @@
 import 'package:flame/game.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'dev/tur.dart';
 import 'game/inkick_game.dart';
 import 'ui/loading_screen.dart';
 import 'ui/menu.dart';
@@ -26,18 +24,6 @@ class InkickApp extends StatefulWidget {
 
 class _InkickAppState extends State<InkickApp> {
   final _game = InkickGame();
-
-  /// Geliştirme: `?tur=1&boy=390x844` ekran turunu başlatır (lib/dev/tur.dart).
-  late final bool _tour = kIsWeb && Uri.base.queryParameters['tur'] == '1';
-
-  @override
-  void initState() {
-    super.initState();
-    if (_tour) {
-      Tour.size = Uri.base.queryParameters['boy'] ?? '390x844';
-      WidgetsBinding.instance.addPostFrameCallback((_) => Tour.run(_game));
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +54,7 @@ class _InkickAppState extends State<InkickApp> {
                 height: c.maxHeight,
                 child: GameWidget(
                   game: _game,
-                  loadingBuilder: (context) => const LoadingScreen(),
+                  loadingBuilder: (context) => LoadingScreen(failed: _game.loadFailed, onRetry: _game.retryLoad),
                   overlayBuilderMap: {
                     'menu': (context, InkickGame g) => MainMenu(game: g),
                     'pause': (context, InkickGame g) => PauseButton(game: g),
@@ -80,21 +66,6 @@ class _InkickAppState extends State<InkickApp> {
           ),
         ]);
       });
-    if (!_tour) return Directionality(textDirection: TextDirection.ltr, child: app);
-    // Ekran turu: pencere ne olursa olsun sabit telefon boyunda çizilir ve o boyda görüntü alınır.
-    final parts = Tour.size.split('x');
-    final bw = double.tryParse(parts[0]) ?? 390, bh = double.tryParse(parts.length > 1 ? parts[1] : '') ?? 844;
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: ColoredBox(
-        color: const Color(0xFF000000),
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.contain,
-            child: SizedBox(width: bw, height: bh, child: RepaintBoundary(key: Tour.key, child: app)),
-          ),
-        ),
-      ),
-    );
+    return Directionality(textDirection: TextDirection.ltr, child: app);
   }
 }

@@ -1,13 +1,12 @@
 import 'dart:math' as math;
 
-import 'ball.dart';
-import 'free_kick.dart';
-import 'shot_fitter.dart';
-import 'vec3.dart';
+import 'package:inkick/physics/ball.dart';
+import 'package:inkick/physics/free_kick.dart';
+import 'package:inkick/physics/shot_fitter.dart';
+import 'package:inkick/physics/vec3.dart';
 
 /// Kendi kendine oynayan "bilgili oyuncu": barajı aşan ya da dolanan bir atış seçer, kaleciden
-/// uzak köşeleri sever, görünmez kaleciyi bilmez. Denge botu (test) ve test menüsündeki
-/// "Bot oynasın" aynı oyuncuyu kullanır.
+/// uzak köşeleri sever, görünmez kaleciyi bilmez. Yalnızca denge testi kullanır; uygulamada yer almaz.
 class AutoPlayer {
   AutoPlayer._();
 

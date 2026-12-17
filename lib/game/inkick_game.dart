@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -6,12 +7,10 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flame/text.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/painting.dart' show TextStyle, FontWeight, FontStyle, Shadow;
 
 import '../physics/ball.dart';
 import '../physics/body.dart';
-import '../physics/auto_player.dart';
 import '../ui/scale.dart';
 import '../physics/camera.dart';
 import '../physics/free_kick.dart';
@@ -25,7 +24,6 @@ import 'achievements.dart';
 import 'hype_banner.dart';
 import 'kits.dart';
 import 'projector.dart';
-import 'body_mesh.dart';
 import 'scene3d.dart';
 import 'scene_people.dart';
 import 'scoring.dart';
@@ -128,12 +126,22 @@ class InkickGame extends FlameGame {
   /// Vuruş yapıldıysa dünya, yapılmadıysa null.
   FlightSim? get sim => pitch.kicked ? pitch : null;
 
-  /// Hazır insan modeliyle 3B oyuncular, top ve direkler (yüklenemezse null: eski çizim).
-  ScenePeople? people;
+  /// 3B oyuncular, hayvanlar, top ve direkler. Yüklenmeden oyun başlamaz.
+  late ScenePeople people;
 
-  /// Çim ve zürafa postu dokuları (açılışta bir kez üretilir).
+  /// Yükleme başarısız olduysa true: yükleme ekranı "TRY AGAIN" düğmesini gösterir.
+  final ValueNotifier<bool> loadFailed = ValueNotifier(false);
+  Completer<void>? _retry;
+
+  /// Yükleme ekranındaki "TRY AGAIN".
+  void retryLoad() {
+    loadFailed.value = false;
+    _retry?.complete();
+    _retry = null;
+  }
+
+  /// Çim dokusu (açılışta bir kez üretilir).
   Image? grass;
-  Image? giraffeHide;
   final List<Offset> stroke = [];
   double _resultTimer = 0;
 
@@ -183,71 +191,12 @@ class InkickGame extends FlameGame {
   int levelGoals = 0;
   int bestFloor = 1;
 
-  /// Test menüsü: açıkken rekor, skor ve toplar kaydedilmez; denemeler sınırsız yapılabilir;
-  /// şakalar elle seçilebilir (null: katın kendi şakaları).
-  bool testMode = false;
-
-  /// Ekran turu çalışırken kayıtlı ilerleme değişmez (lib/dev/tur.dart).
-  bool tourMode = false;
-
-  /// Ekran turu: görüntü alınırken oyun zamanı durur.
-  bool tourFreeze = false;
-
-  /// Ekran turu: ana menünün hangi sayfaya geçeceğini söyler (home, balls, howTo, guide, credits, admin).
-  final ValueNotifier<String?> menuPageRequest = ValueNotifier(null);
-
-  /// Ekran turu: oyun zamanını kare hızından bağımsız, sabit adımlarla [seconds] sn ilerletir.
-  void tourAdvance(double seconds) {
-    final n = (seconds * 60).round().clamp(1, 100000);
-    for (var i = 0; i < n; i++) {
-      _step(1 / 60);
-    }
-  }
-
-  /// Ekran turu: oyunu hemen bitirir ("OYUN BİTTİ" ekranını göstermek için).
-  void towerOverNow() => _towerOver();
-  bool infiniteTries = false;
-  Set<Prank>? testPranks;
-
-  /// Şaka tanıtım katları ve boss adları (kurallar `Tower`da; şaka rehberi ve test menüsü bunları okur).
+  /// Şaka tanıtım katları ve boss adları (kurallar `Tower`da; şaka rehberi bunları okur).
   static const prankIntro = Tower.prankIntro;
   static const bossNames = Tower.bossNames;
 
-  /// Test menüsü: doğrudan [floor]. kata geç (şakaları elle seçmek için [pranks]).
-  void adminJump(int floor, {Set<Prank>? pranks}) {
-    testMode = true;
-    testPranks = pranks;
-    spot = floor - 2;
-    streak = 0;
-    _runSeed = _rng.nextInt(1 << 20);
-    _nextKick(newSpot: true);
-    closeMenu();
-  }
-
-  /// Test modundan çık: normal kule 1. kattan başlar.
-  void adminExit() {
-    testMode = false;
-    infiniteTries = false;
-    testPranks = null;
-    spot = -1;
-    streak = 0;
-    _nextKick(newSpot: true);
-  }
-
-  /// Test menüsü: bütün ilerlemeyi sıfırlar (skor, gol, kat, ipuçları, toplar).
-  Future<void> adminResetProgress() async {
-    totalGoals = 0;
-    bestScore = 0;
-    bestFloor = 1;
-    ballDesign = 0;
-    giraffeHintSeen = bearHintSeen = crocHintSeen = lizardHintSeen = trollHintSeen = false;
-    _unlockedSeen = 0;
-    await saveProgress();
-  }
-
   /// Bir deneme hakkını harcar; hak kaldıysa true.
   bool _useAttempt() {
-    if (infiniteTries) return true;
     return --attemptsLeft > 0;
   }
 
@@ -368,37 +317,7 @@ class InkickGame extends FlameGame {
     grass = await makeGrassTexture();
     await _loadProgress();
     await Sound.load();
-    giraffeHide = await makeGiraffeTexture();
-    BodyMesh.warmUp();
-    // Adres sonuna ?eski=1 eklenirse eski (kapsül) çizimle açılır: karşılaştırma için.
-    if (!(kIsWeb && Uri.base.queryParameters['eski'] == '1')) {
-      try {
-        people = await ScenePeople.load();
-        _preparePeople();
-      } catch (e) {
-        people = null; // bu cihazda 3B çizim yok: eski çizim
-      }
-    }
-    // Geliştirme: ?boss=1 zürafa, 2 ayı, 3 timsah, 4 kertenkeleler, 5 trol: oyun doğrudan o boss'la açılır.
-    // Geliştirme: ?kat=N ile kule N. kattan başlar.
-    final katParam = kIsWeb ? int.tryParse(Uri.base.queryParameters['kat'] ?? '') : null;
-    if (katParam != null && katParam > 1) {
-      testMode = true;
-      spot = katParam - 2;
-      _nextKick(newSpot: true);
-    }
-    final bossParam = kIsWeb ? Uri.base.queryParameters['boss'] : null;
-    if (const ['1', '2', '3', '4', '5'].contains(bossParam)) {
-      testMode = true;
-      spot = switch (bossParam) { '1' => 3, '4' => 8, '3' => 13, '5' => 23, _ => 18 }; // zürafa, kertenkele, timsah, trol, ayı
-      _nextKick(newSpot: true);
-    }
-    // Geliştirme: ?bot=1 ile bot oynar (test modu açılır, menü kapanır).
-    if (kIsWeb && Uri.base.queryParameters['bot'] == '1') {
-      testMode = true;
-      autoPlay = true;
-      closeMenu();
-    }
+    await _loadPeople();
     add(StadiumBackdrop());
     add(PitchView());
     add(celebration = Celebration());
@@ -406,17 +325,33 @@ class InkickGame extends FlameGame {
     add(banner = HypeBanner());
   }
 
-  /// Oyuncuların dokularını arka planda hazırlar (hazır olana dek eski çizim görünür).
-  void _preparePeople() {
-    final p = people;
-    if (p == null) return;
-    p.prepare('kicker', Look.kickerLook, texSize: 1024, number: 10);
-    p.prepare('keeper', keeperLook, number: 1);
-    p.prepare('keeper2', keeperLook, number: 1);
-    const wallNumbers = [4, 6, 8, 5, 3, 14];
-    for (var i = 0; i < wallLooks.length; i++) {
-      p.prepare('wall$i', wallLooks[i], number: wallNumbers[i % wallNumbers.length]);
+  /// 3B modelleri yükler. Olmazsa kendiliğinden bir kez daha dener, sonra oyuncuya sorar.
+  Future<void> _loadPeople() async {
+    for (var attempt = 1;; attempt++) {
+      try {
+        people = await ScenePeople.load();
+        await _preparePeople();
+        return;
+      } catch (_) {
+        if (attempt.isOdd) continue;
+        final retry = _retry = Completer<void>();
+        loadFailed.value = true;
+        await retry.future;
+      }
     }
+  }
+
+  /// Oyuncuların dokularını hazırlar. Açılışta beklenir; sonraki bölümlerde arka planda
+  /// sürer ve bitene dek önceki görünüş kalır.
+  Future<void> _preparePeople() {
+    const wallNumbers = [4, 6, 8, 5, 3, 14];
+    return Future.wait([
+      people.prepare('kicker', Look.kickerLook, texSize: 1024, number: 10),
+      people.prepare('keeper', keeperLook, number: 1),
+      people.prepare('keeper2', keeperLook, number: 1),
+      for (var i = 0; i < wallLooks.length; i++)
+        people.prepare('wall$i', wallLooks[i], number: wallNumbers[i % wallNumbers.length]),
+    ]);
   }
 
   @override
@@ -452,21 +387,8 @@ class InkickGame extends FlameGame {
     _startShot(shot, power);
   }
 
-  /// Test menüsü: bot kendi oynar (her durumu izlemek için). Test modunu açar.
-  bool autoPlay = false;
-  double _autoWait = 0;
-
-  void _autoPlayTick(double dt) {
-    if (!autoPlay || phase != Phase.aiming || menuOpen || goalSliding || _pendingShot != null) return;
-    _autoWait += dt;
-    // Kart ve boss girişi okunsun diye yeni katta daha uzun bekler.
-    if (_autoWait < (aimTimer < -1 ? 4.6 : 1.4)) return;
-    _autoWait = 0;
-    _startShot(AutoPlayer.pick(setup, pitch, _rng, 0.5), false);
-  }
-
   void _startShot(Shot shot, bool power) {
-    if (!testMode && !tourMode && !autoPlay) totalShots++;
+    totalShots++;
     if (tutorialActive) {
       tutorialActive = false;
       tutorialSeen = true;
@@ -489,12 +411,12 @@ class InkickGame extends FlameGame {
       spot++;
       setup = dailyMode
           ? Tower.dailySetup(Tower.dayKey(), dailyLevel)
-          : Tower.setupFor(floor, _rng, runSeed: _runSeed, testPranks: testPranks);
+          : Tower.setupFor(floor, _rng, runSeed: _runSeed);
       final boss = bossKick;
       attemptsLeft = 3;
       levelGoals = 0;
       // Ulaşılan en yüksek bölüm hemen saklanır (şaka rehberi buna göre açılır).
-      if (!testMode && !dailyMode && floor > bestFloor) {
+      if (!dailyMode && floor > bestFloor) {
         bestFloor = floor;
         saveProgress();
       }
@@ -527,7 +449,7 @@ class InkickGame extends FlameGame {
       teamSeed = 1 + _rng.nextInt(1 << 20);
       wallLooks = _peopleFor(teamSeed, wallKit);
       keeperLook = Look.person(teamSeed * 31 + 97, Kit.keeper, keeper: true);
-      _preparePeople();
+      unawaited(_preparePeople().catchError((_) => const <void>[]));
       camera3d = Camera.forSetup(setup, size.x, size.y);
     }
     // Kayan kale: kale her atıştan önce yer değiştirir; kamera da yeni yere kayar.
@@ -548,7 +470,6 @@ class InkickGame extends FlameGame {
       _slideFrom = null;
     }
     pitch = FlightSim(setup);
-    _autoWait = 0;
     _balloonSeen = 0;
     aimTimer = newSpot ? -3.6 : -0.4;
     kicker = _makeKicker();
@@ -564,15 +485,6 @@ class InkickGame extends FlameGame {
   @override
   // ignore: must_call_super
   void update(double dt) {
-    if (tourFreeze) return;
-    if (tourMode && dt > 0.04) {
-      // Ekran turu: tarayıcı sekmesi arka planda seyrek kare üretse de oyun zamanı gerçek hızda ilerler.
-      final n = (dt / 0.02).ceil().clamp(1, 100);
-      for (var i = 0; i < n; i++) {
-        _step(dt / n);
-      }
-      return;
-    }
     _step(dt);
   }
 
@@ -606,7 +518,6 @@ class InkickGame extends FlameGame {
       aimTimer += dt;
       if (aimTimer >= timedShotSeconds) _timeUp();
     }
-    _autoPlayTick(dt);
     _updateCamera(dt);
     final step = math.min(dt, 0.1) * timeScale;
     pitch.advance(step);
@@ -689,7 +600,7 @@ class InkickGame extends FlameGame {
     overSub = 'LEVEL $floor REACHED  ·  BEST: LEVEL ${math.max(bestFloor, floor)}';
     towerOverFloor = floor;
     towerOverAt = clock;
-    if (!testMode && floor > bestFloor) bestFloor = floor;
+    if (floor > bestFloor) bestFloor = floor;
     saveProgress();
     spot = -1;
     streak = 0;
@@ -707,14 +618,14 @@ class InkickGame extends FlameGame {
       goals++;
       levelGoals++;
       _wallStreak = _saveStreak = 0;
-      if (!testMode) totalGoals++;
+      totalGoals++;
       _checkUnlock();
       streak++;
       goalTime = s.time;
       _goalAchievements(s);
       final report = Scoring.goalReport(sim: s, shot: _lastShot!, streak: streak);
       score += report.total;
-      if (!testMode && score > bestScore) bestScore = score;
+      if (score > bestScore) bestScore = score;
       saveProgress();
       final before = hype;
       hype = math.min(1, hype + Scoring.hypeGain(report.total));
@@ -738,7 +649,7 @@ class InkickGame extends FlameGame {
 
   /// Başarıyı açar (yalnızca gerçek oyunda): kısa bir bildirim gösterir ve kaydeder.
   void _unlock(String id) {
-    if (testMode || tourMode || autoPlay || achievements.contains(id)) return;
+    if (achievements.contains(id)) return;
     final a = achievementList.where((e) => e.id == id);
     if (a.isEmpty) return;
     achievements.add(id);
@@ -750,7 +661,6 @@ class InkickGame extends FlameGame {
 
   /// Gol sonrası başarı ve istatistik denetimi.
   void _goalAchievements(FlightSim s) {
-    if (testMode || tourMode || autoPlay) return;
     if (streak > bestStreak) bestStreak = streak;
     if (s.topCorner) topCorners++;
     _unlock('ilk_gol');
@@ -780,10 +690,6 @@ class InkickGame extends FlameGame {
   void startDaily() {
     dailyMode = true;
     dailyLevel = 0;
-    testMode = false;
-    infiniteTries = false;
-    autoPlay = false;
-    testPranks = null;
     spot = -1;
     streak = 0;
     _nextKick(newSpot: true);
@@ -794,21 +700,19 @@ class InkickGame extends FlameGame {
   void _dailyFinish(bool completed) {
     final levels = completed ? Tower.dailyLevels : dailyLevel;
     final today = Tower.dayKey();
-    if (!testMode && !tourMode) {
-      if (dailyLastDay != today) {
-        final y = DateTime.now().subtract(const Duration(days: 1));
-        dailyStreak = dailyLastDay == Tower.dayKey(y) ? dailyStreak + 1 : 1;
-        dailyLastDay = today;
-        dailyBestToday = 0;
-      }
-      dailyBestDay = today;
-      if (levels > dailyBestToday) dailyBestToday = levels;
-      if (levels > dailyBestEver) dailyBestEver = levels;
-      _unlock('gunluk_ilk');
-      if (completed) _unlock('gunluk_tam');
-      if (dailyStreak >= 3) _unlock('gunluk_seri3');
-      saveProgress();
+    if (dailyLastDay != today) {
+      final y = DateTime.now().subtract(const Duration(days: 1));
+      dailyStreak = dailyLastDay == Tower.dayKey(y) ? dailyStreak + 1 : 1;
+      dailyLastDay = today;
+      dailyBestToday = 0;
     }
+    dailyBestDay = today;
+    if (levels > dailyBestToday) dailyBestToday = levels;
+    if (levels > dailyBestEver) dailyBestEver = levels;
+    _unlock('gunluk_ilk');
+    if (completed) _unlock('gunluk_tam');
+    if (dailyStreak >= 3) _unlock('gunluk_seri3');
+    saveProgress();
     overTitle = completed ? 'DAILY CHAOS COMPLETE!' : 'DAILY CHAOS OVER';
     overSub = '$levels / ${Tower.dailyLevels} LEVELS  ·  STREAK: $dailyStreak DAYS';
     towerOverAt = clock;
@@ -916,9 +820,7 @@ class InkickGame extends FlameGame {
       dailyBestEver = p.getInt('gunEn') ?? 0;
       dailyBestDay = p.getInt('gunEnGun') ?? 0;
       dailyBestToday = dailyBestDay == Tower.dayKey() ? (p.getInt('gunBugun') ?? 0) : 0;
-      // Ekran turunda ve test modunda rehber çıkmaz (`?ogretici=1` ile zorlanabilir).
-      tutorialActive = !tutorialSeen && !tourMode && !(kIsWeb && Uri.base.queryParameters['kat'] != null) ||
-          (kIsWeb && Uri.base.queryParameters['ogretici'] == '1');
+      tutorialActive = !tutorialSeen;
     } catch (_) {}
     for (var i = 0; i < BallDesign.all.length; i++) {
       if (ballUnlocked(i)) _unlockedSeen = i;
@@ -926,7 +828,6 @@ class InkickGame extends FlameGame {
   }
 
   Future<void> saveProgress() async {
-    if (tourMode) return;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setInt('totalGoals', totalGoals);
@@ -1089,125 +990,47 @@ class PitchView extends PositionComponent
     _drawTrail(canvas, pr);
 
     // 3) 3B modeller: direkler, kaleci, baraj, top. Hepsi birlikte derinliğe göre sıralanır.
-    // Hazır modeller (people) varsa insanlar, top ve direkler 3B sahnede çizilir; kişinin
-    // dokusu henüz hazır değilse o kişi eski çizimle görünür.
     final people = game.people;
     final posts = [for (var i = 0; i < w.posts.length; i++) _wobbled(w, i)];
     final fire = game.adrenalineReady || (game.powerShot && game.phase == Phase.flying);
-    void human(String slot, List<Bone> bones, Look look) {
-      if (people == null || !people.show(slot, bones)) drawHuman(r3, bones, look);
-    }
-
-    if (people == null) drawPosts(r3, posts, color: rubber ? const Color(0xFFFF5A9E) : const Color(0xFFF4F6F8));
     final kp = w.keeper;
     if (kp is CrocKeeper) {
-      if (people == null || !people.croc(kp.pelvis, kp.dir, kp.lift, kp.mouth, math.sin(game.clock * 1.1))) {
-        for (final b in kp.body.bones) {
-          r3.capsule(b.a, b.b, b.r, null, color: const Color(0xFF4E6B3A), gloss: 0.3);
-        }
-      }
+      people.croc(kp.pelvis, kp.dir, kp.lift, kp.mouth, math.sin(game.clock * 1.1));
     } else if (setup.trollKeeper) {
-      if (people == null || !people.troll(w.keeper.body.bones)) drawHuman(r3, w.keeper.body.bones, game.keeperLook);
+      people.troll(w.keeper.body.bones);
     } else if (setup.bearKeeper) {
-      if (people == null || !people.bear(w.keeper.body.bones)) drawHuman(r3, w.keeper.body.bones, game.keeperLook);
+      people.bear(w.keeper.body.bones);
     } else if (!hideKeeper) {
-      human('keeper', w.keeper.body.bones, game.keeperLook);
+      people.show('keeper', w.keeper.body.bones);
       // İkiz kaleci: aynı formada, aynı kişi gibi.
-      if (w.twin != null) human('keeper2', w.twin!.body.bones, game.keeperLook);
+      if (w.twin != null) people.show('keeper2', w.twin!.body.bones);
     }
-    human('kicker', game.kicker.body.bones, Look.kickerLook);
+    people.show('kicker', game.kicker.body.bones);
     for (var i = 0; i < w.wall.length; i++) {
       if (i == setup.giraffeIndex) {
-        if (people == null || !people.giraffe(w.wall[i].bones)) {
-          drawGiraffe(r3, w.wall[i].bones, game.wallKit, hide: game.giraffeHide);
-        }
+        people.giraffe(w.wall[i].bones);
+      } else if (setup.lizardWall) {
+        people.lizard(i, w.wall[i].bones);
       } else {
-        final li = i % game.wallLooks.length;
-        if (setup.lizardWall) {
-          if (people == null || !people.lizard(i, w.wall[i].bones)) drawHuman(r3, w.wall[i].bones, game.wallLooks[li]);
-        } else {
-          human('wall$li', w.wall[i].bones, game.wallLooks[li]);
-        }
-      }
-    }
-    if (people == null) {
-      drawBall(r3, w.ball.pos, w.spinAngle, w.rollAngle,
-          fire: fire, design: BallDesign.all[game.ballDesign], radius: setup.ballRadius);
-      for (final b in w.balloons) {
-        if (b.popped) continue;
-        const cols = [Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFEC407A), Color(0xFFFB8C00)];
-        final col = cols[b.colorIndex % cols.length];
-        r3.sphere(b.at(w.time), b.radius, (n, _) => col, gloss: 0.8, segments: 16);
-        final p = b.at(w.time);
-        r3.capsule(Vec3(p.x, p.y - b.radius * 1.1, p.z), Vec3(p.x, p.y - b.radius * 1.1 - 0.9, p.z), 0.014, null,
-            color: const Color(0xFFF2F2F2), gloss: 0.2);
+        people.show('wall${i % game.wallLooks.length}', w.wall[i].bones);
       }
     }
     canvas.restore();
-    _flush3D(canvas, r3);
-    if (people != null) {
-      people.posts(posts, rubber: rubber);
-      people.balloons(w.balloons, w.time);
-      people.ball(w.ball.pos, w.spinAngle, w.rollAngle, BallDesign.all[game.ballDesign], game.ballDesign,
-          fire: fire, scale: setup.ballScale);
-      canvas.save();
-      game.applyZoom(canvas);
-      people.render(canvas, cam);
-      // Geliştirme: ?fizik=1 ile boss'un çarpışma kemikleri modelin üstüne çizilir.
-      if (kIsWeb && Uri.base.queryParameters['fizik'] == '1' && (setup.hasGiraffe || setup.bearKeeper || setup.crocKeeper || setup.lizardWall || setup.trollKeeper)) {
-        final paint = Paint()
-          ..color = const Color(0xAAFF00FF)
-          ..strokeCap = StrokeCap.round;
-        final shown = setup.lizardWall
-            ? [for (final b in w.wall) ...b.bones, if (setup.trollKeeper) ...w.keeper.body.bones]
-            : (setup.hasGiraffe ? w.wall[setup.giraffeIndex].bones : w.keeper.body.bones);
-        for (final b in shown) {
-          if (b.cosmetic) continue;
-          final pa = cam.project(b.a), pb = cam.project(b.b);
-          final px = cam.project(b.a + Vec3(b.r, 0, 0)).dx - pa.dx;
-          canvas.drawLine(pa, pb, paint..strokeWidth = math.max(1.5, px.abs() * 2));
-        }
-      }
-      _drawCrocMarker(canvas);
-      canvas.restore();
-    }
+    people.posts(posts, rubber: rubber);
+    people.balloons(w.balloons, w.time);
+    people.ball(w.ball.pos, w.spinAngle, w.rollAngle, BallDesign.all[game.ballDesign], game.ballDesign,
+        fire: fire, scale: setup.ballScale);
+    canvas.save();
+    game.applyZoom(canvas);
+    people.render(canvas, cam);
+    _drawCrocMarker(canvas);
+    canvas.restore();
     canvas.save();
     game.applyZoom(canvas);
     if (fire) _drawFireGlow(canvas, pr, w.ball.pos);
     _drawStroke(canvas);
     canvas.restore();
     _drawVignette(canvas);
-  }
-
-  /// Kenar yumuşatma: tarayıcıda (ve istenirse) 3B modeller [ssaa] kat büyük bir
-  /// resme çizilip küçültülür; üçgen kenarlarındaki tırtıklar kaybolur.
-  /// Telefonda çizim motoru kenarları zaten yumuşattığı için gerekmez.
-  // Tarayıcıda her karede 2 kat resim çizmek kareyi 50–60 ms'ye çıkarıyordu (ölçüldü);
-  // bu yüzden yalnızca istenirse açık: adres sonuna ?aa=1 (ekran görüntüsü kalitesi için).
-  // iOS'ta çizim motoru (Impeller, MSAA) kenarları kendisi yumuşatır.
-  static bool supersample = kIsWeb && Uri.base.queryParameters['aa'] == '1';
-
-  void _flush3D(Canvas canvas, Renderer3D r3) {
-    if (!supersample) {
-      canvas.save();
-      game.applyZoom(canvas);
-      r3.flush(canvas);
-      canvas.restore();
-      return;
-    }
-    // Sabit 2 kat (tam sayı: küçültmede örnekler hizalanır, kıpırtı olmaz; 3 kat tarayıcıda çok pahalı).
-    const k = 2.0;
-    final w = (game.size.x * k).ceil(), h = (game.size.y * k).ceil();
-    final rec = PictureRecorder();
-    final c = Canvas(rec)..scale(k);
-    game.applyZoom(c);
-    r3.flush(c);
-    final pic = rec.endRecording();
-    final img = pic.toImageSync(w, h);
-    pic.dispose();
-    canvas.drawImageRect(img, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-        Rect.fromLTWH(0, 0, game.size.x, game.size.y), Paint()..filterQuality = FilterQuality.medium);
-    img.dispose();
   }
 
   /// Ekran kenarlarında hafif mor kararma: gözü ortaya çeker.
