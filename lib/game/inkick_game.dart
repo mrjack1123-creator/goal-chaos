@@ -975,6 +975,7 @@ class InkickGame extends FlameGame {
 
   void closeMenu() {
     menuOpen = false;
+    _openMenuAt = null; // bekleyen "oyun bitti, menüyü aç" yeni oyunu bölmesin
     Sound.setMusic('muzik_oyun', 0.16);
     overlays.remove('menu');
     overlays.add('pause');
